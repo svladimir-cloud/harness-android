@@ -1,62 +1,45 @@
-# ui/polish-1 @ 4d2c106
+# ui/polish-1 @ d340b25
 
-- время: 2026-12-14T14:11:40Z
-- сборка: failure
-- запуск: https://github.com/svladimir-cloud/harness-android/actions/runs/49305557973
+- время: 2026-12-14T14:13:30Z
+- сборка: success
+- запуск: https://github.com/svladimir-cloud/harness-android/actions/runs/49305899431
 
 ## Ошибки
 ```
-> Task :app:testReleaseUnitTest FAILED
-ScreenshotTest > capture_dialog FAILED
-    java.lang.AssertionError at MavenArtifactFetcher.java:129
-ScreenshotTest > now_empty FAILED
-    java.lang.AssertionError at MavenArtifactFetcher.java:129
-ScreenshotTest > now_offline FAILED
-    java.lang.AssertionError at MavenArtifactFetcher.java:129
-ScreenshotTest > ideas FAILED
-    java.lang.AssertionError at MavenArtifactFetcher.java:129
-ScreenshotTest > capture_question FAILED
-    java.lang.AssertionError at MavenArtifactFetcher.java:129
-ScreenshotTest > now_expanded_task FAILED
-    java.lang.AssertionError at MavenArtifactFetcher.java:129
-ScreenshotTest > now_busy FAILED
-    java.lang.AssertionError at MavenArtifactFetcher.java:129
-* What went wrong:
-BUILD FAILED in 41s
 ```
 ## Хвост
 ```
-
-ScreenshotTest > capture_question FAILED
-    java.lang.AssertionError at MavenArtifactFetcher.java:129
-        Caused by: java.util.concurrent.ExecutionException at AbstractFuture.java:596
-            Caused by: java.io.IOException at HttpURLConnection.java:2059
-
-ScreenshotTest > now_expanded_task FAILED
-    java.lang.AssertionError at MavenArtifactFetcher.java:129
-        Caused by: java.util.concurrent.ExecutionException at AbstractFuture.java:596
-            Caused by: java.io.IOException at HttpURLConnection.java:2059
-
-ScreenshotTest > now_busy FAILED
-    java.lang.AssertionError at MavenArtifactFetcher.java:129
-        Caused by: java.util.concurrent.ExecutionException at AbstractFuture.java:596
-            Caused by: java.io.IOException at HttpURLConnection.java:2059
-
-10 tests completed, 7 failed
-
-> Task :app:finalizeTestRoborazziRelease SKIPPED
-gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/gradle-1797257461472.json
+> Task :app:writeReleaseSigningConfigVersions
+> Task :app:optimizeReleaseResources
+> Task :app:compileReleaseKotlin
+> Task :app:compileReleaseJavaWithJavac NO-SOURCE
+> Task :app:compileDebugKotlin
+> Task :app:dexBuilderRelease
+> Task :app:compileDebugJavaWithJavac NO-SOURCE
+> Task :app:bundleDebugClassesToRuntimeJar
+> Task :app:processDebugJavaRes
+> Task :app:bundleDebugClassesToCompileJar
+> Task :app:mergeReleaseGlobalSynthetics
+> Task :app:generateReleaseLintVitalReportModel
+> Task :app:processReleaseJavaRes
+> Task :app:compileDebugUnitTestKotlin
+> Task :app:compileDebugUnitTestJavaWithJavac NO-SOURCE
+> Task :app:processDebugUnitTestJavaRes
+> Task :app:mergeReleaseJavaResource
+> Task :app:mergeDexRelease
+> Task :app:lintVitalAnalyzeRelease
+> Task :app:testDebugUnitTest
+> Task :app:finalizeTestRoborazziDebug
+> Task :app:recordRoborazziDebug
+> Task :app:lintVitalReportRelease
+> Task :app:lintVitalRelease
+> Task :app:compileReleaseArtProfile
+> Task :app:packageRelease
+> Task :app:createReleaseApkListingFileRedirect
+> Task :app:assembleRelease
+gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/gradle-1797257552330.json
 
 [Incubating] Problems report is available at: file:///home/runner/work/harness-android/harness-android/build/reports/problems/problems-report.html
-
-FAILURE: Build failed with an exception.
-
-* What went wrong:
-Execution failed for task ':app:testReleaseUnitTest'.
-> There were failing tests. See the report at: file:///home/runner/work/harness-android/harness-android/app/build/reports/tests/testReleaseUnitTest/index.html
-
-* Try:
-> Run with --scan to get full insights.
 
 Deprecated Gradle features were used in this build, making it incompatible with Gradle 9.0.
 
@@ -64,6 +47,6 @@ You can use '--warning-mode all' to show the individual deprecation warnings and
 
 For more on this, please refer to https://docs.gradle.org/8.14.3/userguide/command_line_interface.html#sec:command_line_warnings in the Gradle documentation.
 
-BUILD FAILED in 41s
-69 actionable tasks: 69 executed
+BUILD SUCCESSFUL in 1m
+75 actionable tasks: 75 executed
 ```
