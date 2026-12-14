@@ -1,0 +1,98 @@
+# Сборка, юнит-тесты и скриншоты экранов. Итог и скриншоты — в ветку ci-status
+# (папка <ветка>/): сессия Claude читает их через git. На main с ключом подписи —
+# ещё и релиз с APK для Obtainium.
+name: build
+
+on:
+  push:
+    branches-ignore: [ci-status]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Ключ подписи
+        env:
+          KEYSTORE_B64: ${{ secrets.DELA_KEYSTORE_B64 }}
+        run: |
+          if [ -n "$KEYSTORE_B64" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/dela.jks"
+            echo "DELA_KEYSTORE=$RUNNER_TEMP/dela.jks" >> "$GITHUB_ENV"
+          fi
+
+      - name: Тесты, скриншоты, сборка
+        id: gradle
+        env:
+          DELA_KEYSTORE_PASSWORD: ${{ secrets.DELA_KEYSTORE_PASSWORD }}
+        run: |
+          set -o pipefail
+          ./gradlew --no-daemon testReleaseUnitTest recordRoborazziDebug assembleRelease 2>&1 | tee build.log
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: dela
+          path: |
+            app/build/outputs/apk/release/*.apk
+            app/build/outputs/roborazzi/*.png
+            build.log
+
+      - name: Релиз для Obtainium
+        if: github.ref == 'refs/heads/main' && env.DELA_KEYSTORE != ''
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v0.1.${{ github.run_number }}
+          name: Дела 0.1.${{ github.run_number }}
+          files: app/build/outputs/apk/release/*.apk
+
+      - name: Итог в ci-status
+        if: always()
+        env:
+          RESULT: ${{ steps.gradle.outcome }}
+          BRANCH: ${{ github.ref_name }}
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          name="$(echo "$BRANCH" | tr '/' '-')"
+          out="$RUNNER_TEMP/status/$name"
+          mkdir -p "$out"
+          {
+            echo "# $BRANCH @ ${GITHUB_SHA:0:7}"
+            echo
+            echo "- время: $(date -u +%FT%TZ)"
+            echo "- сборка: $RESULT"
+            echo "- запуск: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+            echo
+            echo "## Ошибки"
+            echo '```'
+            grep -E "^e: |error:|FAILED|What went wrong|Could not|expected:|AssertionError" build.log | head -n 60 || true
+            echo '```'
+            echo "## Хвост"
+            echo '```'
+            tail -n 40 build.log
+            echo '```'
+          } > "$out/README.md"
+          cp app/build/outputs/roborazzi/*.png "$out/" 2>/dev/null || true
+          url="https://x-access-token:$TOKEN@github.com/$GITHUB_REPOSITORY.git"
+          cd "$RUNNER_TEMP" && git init -q repo && cd repo
+          git config user.name "ci" && git config user.email "ci@users.noreply.github.com"
+          if git fetch -q --depth 1 "$url" ci-status 2>/dev/null; then git checkout -q FETCH_HEAD; fi
+          git checkout -q -B ci-status
+          rm -rf "$name" && cp -r "$out" "$name"
+          git add -A "$name"
+          git commit -qm "ci: $BRANCH ${GITHUB_SHA:0:7} $RESULT" || exit 0
+          git push -q "$url" ci-status

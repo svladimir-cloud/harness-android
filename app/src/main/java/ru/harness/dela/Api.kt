@@ -1,0 +1,187 @@
+package ru.harness.dela
+
+import android.content.Context
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
+
+// Модели — ровно то, что отдаёт infra/tasks-api/api.mjs.
+
+data class Task(
+    val id: Int,
+    val title: String,
+    val sphere: String,
+    val sub: String?,
+    val label: String,
+    val due: String?,
+    val time: String?,
+    val notes: String,
+    val status: String,
+    val fromWife: Boolean,
+    val attachments: Int
+) {
+    companion object {
+        fun from(o: JSONObject) = Task(
+            id = o.getInt("id"),
+            title = o.optString("title"),
+            sphere = o.optString("sphere"),
+            sub = o.optStringOrNull("sub"),
+            label = o.optString("label"),
+            due = o.optStringOrNull("due"),
+            time = o.optStringOrNull("time"),
+            notes = o.optString("notes"),
+            status = o.optString("status"),
+            fromWife = o.optStringOrNull("from") == "wife",
+            attachments = o.optInt("attachments")
+        )
+    }
+}
+
+data class Group(val key: String, val title: String, val items: List<Task>)
+
+data class Event(val title: String, val start: Long, val end: Long, val allDay: Boolean, val sphere: String?, val sub: String?)
+
+data class NowData(val today: String, val groups: List<Group>, val events: List<Event>, val doneToday: Int) {
+    companion object {
+        fun parse(json: String): NowData {
+            val o = JSONObject(json)
+            val groups = o.getJSONArray("groups").map { g ->
+                Group(g.getString("key"), g.getString("title"), g.getJSONArray("items").map { Task.from(it) })
+            }
+            val events = (o.optJSONArray("events") ?: JSONArray()).map { e ->
+                Event(e.optString("title"), e.optLong("start"), e.optLong("end"), e.optBoolean("allDay"), e.optStringOrNull("sphere"), e.optStringOrNull("sub"))
+            }
+            return NowData(o.optString("today"), groups, events, o.optInt("doneToday"))
+        }
+    }
+}
+
+data class Idea(val id: Int, val text: String, val sphere: String, val tag: String?, val label: String)
+
+// Ответ быстрого ввода: что записалось, или вопрос.
+data class CaptureResult(val kind: String, val summary: String, val question: String?, val clarify: String?, val taskId: Int?, val fallback: Boolean)
+
+class ApiException(message: String, val status: Int = 0) : Exception(message)
+
+class Api(private val context: Context) {
+
+    private fun request(method: String, path: String, body: JSONObject? = null): JSONObject {
+        val base = Prefs.serverUrl(context)
+        val token = Prefs.token(context)
+        if (base.isBlank() || token.isBlank()) throw ApiException("Не настроен сервер: откройте «Настройки»")
+        val conn = (URL("$base/api/app$path").openConnection() as HttpURLConnection).apply {
+            requestMethod = if (method == "PATCH") "POST" else method
+            if (method == "PATCH") setRequestProperty("X-HTTP-Method-Override", "PATCH")
+            connectTimeout = 10_000
+            readTimeout = 45_000
+            setRequestProperty("Authorization", "Bearer $token")
+            setRequestProperty("Accept", "application/json")
+        }
+        try {
+            if (body != null) {
+                conn.doOutput = true
+                conn.setRequestProperty("Content-Type", "application/json; charset=utf-8")
+                conn.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
+            }
+            val code = conn.responseCode
+            val stream = if (code in 200..299) conn.inputStream else conn.errorStream
+            val text = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() } ?: ""
+            val json = if (text.isBlank()) JSONObject() else JSONObject(text)
+            if (code !in 200..299) throw ApiException(json.optString("error", "Сервер ответил $code"), code)
+            return json
+        } finally {
+            conn.disconnect()
+        }
+    }
+
+    suspend fun nowRaw(): String = withContext(Dispatchers.IO) {
+        request("GET", "/now").toString().also { Prefs.cacheNow(context, it) }
+    }
+
+    suspend fun now(): NowData = NowData.parse(nowRaw())
+
+    suspend fun spheres(): JSONObject = withContext(Dispatchers.IO) {
+        request("GET", "/spheres").also { o ->
+            Prefs.plain(context).edit().putString("spheres", o.toString()).apply()
+            loadColors(o)
+        }
+    }
+
+    fun cachedSpheres(): JSONObject? = Prefs.plain(context).getString("spheres", null)?.let { s ->
+        runCatching { JSONObject(s) }.getOrNull()?.also { loadColors(it) }
+    }
+
+    private fun loadColors(o: JSONObject) {
+        val c = o.optJSONObject("colors") ?: return
+        SphereColors.colorIds = c.keys().asSequence().associateWith { c.getString(it) }
+    }
+
+    suspend fun setStatus(id: Int, status: String): Task = patch(id, JSONObject().put("status", status))
+
+    // due: дата ГГГГ-ММ-ДД или null — без срока.
+    suspend fun setDue(id: Int, due: String?): Task = patch(id, JSONObject().put("due", due ?: JSONObject.NULL).put("time", JSONObject.NULL))
+
+    suspend fun setSphere(id: Int, label: String): Task = patch(id, JSONObject().put("sphere", label))
+
+    suspend fun setTitle(id: Int, title: String): Task = patch(id, JSONObject().put("title", title))
+
+    private suspend fun patch(id: Int, body: JSONObject): Task = withContext(Dispatchers.IO) {
+        Task.from(request("PATCH", "/tasks/$id", body).getJSONObject("task"))
+    }
+
+    suspend fun capture(text: String, clarify: String? = null, sphere: String? = null): CaptureResult = withContext(Dispatchers.IO) {
+        val body = JSONObject().put("text", text)
+        if (clarify != null) body.put("clarify", clarify)
+        if (sphere != null) body.put("sphere", sphere)
+        val o = request("POST", "/capture", body)
+        val kind = o.optString("kind")
+        val summary = when (kind) {
+            "task" -> o.getJSONObject("task").let { t -> "✓ ${t.optString("label")}: ${t.optString("title")}" + (t.optStringOrNull("due")?.let { ", до $it" } ?: "") }
+            "idea" -> o.getJSONObject("idea").let { i -> "💡 ${i.optString("label")}: ${i.optString("text")}" }
+            "event" -> "📅 ${o.optString("line")}"
+            "done" -> "✅ Готово: ${o.getJSONObject("task").optString("title")}"
+            "move" -> o.getJSONObject("task").let { t -> "↪ ${t.optString("title")}: ${t.optStringOrNull("due") ?: "без срока"}" }
+            "duplicate" -> "Уже есть: ${o.getJSONObject("task").optString("title")}"
+            else -> ""
+        }
+        CaptureResult(
+            kind = kind,
+            summary = summary,
+            question = o.optStringOrNull("question"),
+            clarify = o.optStringOrNull("clarify"),
+            taskId = o.optJSONObject("task")?.optInt("id"),
+            fallback = o.optBoolean("fallback")
+        )
+    }
+
+    suspend fun ideas(): List<Idea> = withContext(Dispatchers.IO) {
+        request("GET", "/ideas").getJSONArray("items").map { i ->
+            Idea(i.getInt("id"), i.optString("text"), i.optString("sphere"), i.optStringOrNull("tag"), i.optString("label"))
+        }
+    }
+
+    suspend fun archiveIdea(id: Int) = withContext(Dispatchers.IO) {
+        request("PATCH", "/ideas/$id", JSONObject().put("status", "archived"))
+    }
+
+    suspend fun feedback(text: String, screen: String) = withContext(Dispatchers.IO) {
+        request("POST", "/feedback", JSONObject().put("text", text).put("screen", screen).put("version", BuildInfo.version(context)))
+    }
+
+    fun postEvents(device: String, events: JSONArray) {
+        request("POST", "/events", JSONObject().put("device", device).put("events", events))
+    }
+}
+
+object BuildInfo {
+    fun version(context: Context): String = runCatching {
+        context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: ""
+    }.getOrDefault("")
+}
+
+fun JSONObject.optStringOrNull(key: String): String? = if (isNull(key) || !has(key)) null else optString(key).takeIf { it.isNotEmpty() }
+
+fun <T> JSONArray.map(f: (JSONObject) -> T): List<T> = (0 until length()).map { f(getJSONObject(it)) }
