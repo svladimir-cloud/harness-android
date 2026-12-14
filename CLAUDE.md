@@ -13,7 +13,8 @@
 - Итог сборки ветки: `git fetch origin ci-status && git show origin/ci-status:<ветка, / → ->/README.md`;
   скриншоты экранов — PNG в той же папке (`git show origin/ci-status:<папка>/01-now-busy.png > /tmp/x.png`
   и открыть). Работа не готова, пока там не `success` и скриншоты не просмотрены.
-- Скриншоты: `app/src/test/.../ScreenshotTest.kt` (Roborazzi), юнит-тесты — `ParseTest.kt`.
+- Скриншоты: `app/src/test/.../ScreenshotTest.kt` (Roborazzi), юнит-тесты — `ParseTest.kt`;
+  в CI всё это — `recordRoborazziDebug`.
   Новый экран или состояние — новый скриншот.
 
 # Правила
