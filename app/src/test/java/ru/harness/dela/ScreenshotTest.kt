@@ -43,7 +43,7 @@ class ScreenshotTest {
             )),
             Group("week", "Неделя", listOf(task(6, "ДЗ 04 по машинному обучению", "Учёба", d(3)))),
             Group("later", "Позже", emptyList()),
-            Group("someday", "Без срока", listOf(task(7, "Разобрать полку", "Дом"), task(8, "Почитать про виджеты", "Личное")))
+            Group("someday", "Без срока", listOf(task(7, "Разобрать полку", "Дом"), task(8, "найди статью про маятники", "Личное", notes = "Не разобрано автоматически (нужен агент).")))
         ),
         events = listOf(Event("Урок, 9 класс", System.currentTimeMillis() + 3_600_000, System.currentTimeMillis() + 6_300_000, false, "Преподавание", "Гимназия")),
         doneToday = 3

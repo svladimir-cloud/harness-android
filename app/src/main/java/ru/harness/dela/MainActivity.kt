@@ -9,6 +9,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -265,7 +267,7 @@ fun NowContent(
         item {
             Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    if (data != null) "${ruDate(data.today)} · сделано сегодня: ${data.doneToday}" else "",
+                    if (data != null) "${fullDate(data.today)} · сделано: ${data.doneToday}" else "",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.secondary,
                     modifier = Modifier.weight(1f)
@@ -405,6 +407,7 @@ fun GroupHeader(g: Group, collapsed: Boolean?, onToggle: () -> Unit) {
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun TaskRow(
     t: Task,
@@ -429,7 +432,8 @@ fun TaskRow(
                     t.label,
                     t.due?.let { if (group == "today") null else ruDate(it) },
                     t.time,
-                    if (t.attachments > 0) "📎${t.attachments}" else null
+                    if (t.attachments > 0) "📎${t.attachments}" else null,
+                    if (t.unsorted) "⚠ не разобрано — проверьте сферу" else null
                 ).joinToString(" · ")
                 Text(meta, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
             }
@@ -437,25 +441,34 @@ fun TaskRow(
         if (expanded) {
             if (t.notes.isNotBlank()) Text(t.notes, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(start = 52.dp, bottom = 6.dp))
             val today = LocalDate.now()
-            LazyRow(contentPadding = PaddingValues(start = 44.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                item { AssistChip(onClick = { onMove("today", today.toString()) }, label = { Text("Сегодня") }) }
-                item { AssistChip(onClick = { onMove("tomorrow", today.plusDays(1).toString()) }, label = { Text("Завтра") }) }
-                item { AssistChip(onClick = { onMove("week", today.plusDays(7).toString()) }, label = { Text("+неделя") }) }
-                item { AssistChip(onClick = { onMove("none", null) }, label = { Text("Без срока") }) }
-                item {
-                    Box {
-                        AssistChip(onClick = { sphereMenu = true }, label = { Text("Сфера") })
-                        DropdownMenu(expanded = sphereMenu, onDismissRequest = { sphereMenu = false }) {
-                            for (l in labels) DropdownMenuItem(text = { Text(l) }, onClick = { sphereMenu = false; onSphere(l) })
-                        }
+            FlowRow(
+                modifier = Modifier.padding(start = 44.dp, end = 8.dp, bottom = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                AssistChip(onClick = { onMove("today", today.toString()) }, label = { Text("Сегодня") })
+                AssistChip(onClick = { onMove("tomorrow", today.plusDays(1).toString()) }, label = { Text("Завтра") })
+                AssistChip(onClick = { onMove("week", today.plusDays(7).toString()) }, label = { Text("+неделя") })
+                AssistChip(onClick = { onMove("none", null) }, label = { Text("Без срока") })
+                Box {
+                    AssistChip(onClick = { sphereMenu = true }, label = { Text("Сфера") })
+                    DropdownMenu(expanded = sphereMenu, onDismissRequest = { sphereMenu = false }) {
+                        for (l in labels) DropdownMenuItem(text = { Text(l) }, onClick = { sphereMenu = false; onSphere(l) })
                     }
                 }
-                item { AssistChip(onClick = onDelete, label = { Text("Удалить") }) }
+                AssistChip(onClick = onDelete, label = { Text("Удалить") })
             }
         }
         HorizontalDivider(modifier = Modifier.padding(start = 52.dp), color = Color(0x14000000))
     }
 }
+
+// «пн, 14 декабря» — для строки над списком.
+fun fullDate(ymd: String): String = runCatching {
+    val d = LocalDate.parse(ymd)
+    val wd = listOf("пн", "вт", "ср", "чт", "пт", "сб", "вс")[d.dayOfWeek.value - 1]
+    val months = listOf("января", "февраля", "марта", "апреля", "мая", "июня", "июля", "августа", "сентября", "октября", "ноября", "декабря")
+    "$wd, ${d.dayOfMonth} ${months[d.monthValue - 1]}"
+}.getOrDefault(ymd)
 
 fun ruDate(ymd: String): String = runCatching {
     val d = LocalDate.parse(ymd)

@@ -23,6 +23,9 @@ data class Task(
     val fromWife: Boolean,
     val attachments: Int
 ) {
+    // Запись, которую сервер не разобрал сам (дело с пометкой в заметке).
+    val unsorted: Boolean get() = notes.startsWith("Не разобрано автоматически")
+
     companion object {
         fun from(o: JSONObject) = Task(
             id = o.getInt("id"),
