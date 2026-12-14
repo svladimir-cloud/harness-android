@@ -105,4 +105,14 @@ class ScreenshotTest {
     fun capture_question() = shot("07-capture-question") {
         Box(Modifier.fillMaxSize()) { CaptureCard(initial = "", source = "widget", onClose = {}, initialQuestion = "Во сколько встреча?") }
     }
+
+    @Test
+    fun settings_first_run() = shot("08-settings-empty") {
+        frame(2) { SettingsContent("", {}, "", {}, null, false, "", {}, {}, null, "0.1.7", {}) }
+    }
+
+    @Test
+    fun settings_cert_picked() = shot("09-settings-cert") {
+        frame(2) { SettingsContent("https://203.0.113.10", {}, "••••••••", {}, null, true, "", {}, {}, "Файл выбран — введите пароль и нажмите «Сохранить»", "0.1.7", {}) }
+    }
 }

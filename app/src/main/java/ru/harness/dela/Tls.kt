@@ -1,0 +1,104 @@
+package ru.harness.dela
+
+import android.content.Context
+import java.io.ByteArrayInputStream
+import java.io.File
+import java.net.InetAddress
+import java.net.Socket
+import java.security.KeyStore
+import java.security.cert.X509Certificate
+import javax.net.ssl.HostnameVerifier
+import javax.net.ssl.KeyManagerFactory
+import javax.net.ssl.SNIHostName
+import javax.net.ssl.SSLContext
+import javax.net.ssl.SSLSocket
+import javax.net.ssl.SSLSocketFactory
+import javax.net.ssl.TrustManagerFactory
+
+// Вход к серверу по mTLS без домена (сервер: infra/tasks-api/tls в harness-app).
+// Сервер — по IP на 443, где stunnel отличает приложение от SSH по имени «dela»
+// в TLS (SNI). Телефон предъявляет свой сертификат из phone.p12 и доверяет
+// только своему CA из того же файла — системные CA здесь не используются.
+object Tls {
+    const val SERVER_NAME = "dela"
+    private const val FILE = "dela.p12"
+
+    @Volatile private var cached: SSLSocketFactory? = null
+
+    private fun file(context: Context) = File(context.filesDir, FILE)
+
+    fun hasCert(context: Context): Boolean = file(context).exists()
+
+    // Проверить и сохранить файл сертификата; null — всё хорошо, иначе текст ошибки.
+    fun import(context: Context, bytes: ByteArray, password: String): String? {
+        val err = runCatching { build(bytes, password) }.exceptionOrNull()
+        if (err != null) return when {
+            err.message?.contains("password", ignoreCase = true) == true || err.cause?.message?.contains("password", ignoreCase = true) == true -> "Неверный пароль сертификата"
+            else -> "Не похоже на сертификат телефона (phone.p12): ${err.message}"
+        }
+        file(context).writeBytes(bytes)
+        Prefs.saveCertPassword(context, password)
+        cached = null
+        return null
+    }
+
+    fun forget(context: Context) {
+        file(context).delete()
+        Prefs.saveCertPassword(context, "")
+        cached = null
+    }
+
+    // Имя владельца сертификата («phone») — показать в настройках.
+    fun subject(context: Context): String? = runCatching {
+        val ks = KeyStore.getInstance("PKCS12").apply { load(ByteArrayInputStream(file(context).readBytes()), Prefs.certPassword(context).toCharArray()) }
+        val alias = ks.aliases().toList().first { ks.isKeyEntry(it) }
+        (ks.getCertificate(alias) as X509Certificate).subjectX500Principal.name.removePrefix("CN=")
+    }.getOrNull()
+
+    fun socketFactory(context: Context): SSLSocketFactory? {
+        cached?.let { return it }
+        if (!hasCert(context)) return null
+        return build(file(context).readBytes(), Prefs.certPassword(context)).also { cached = it }
+    }
+
+    private fun build(bytes: ByteArray, password: String): SSLSocketFactory {
+        val pass = password.toCharArray()
+        val ks = KeyStore.getInstance("PKCS12").apply { load(ByteArrayInputStream(bytes), pass) }
+        val alias = ks.aliases().toList().firstOrNull { ks.isKeyEntry(it) } ?: error("в файле нет ключа")
+        val chain = ks.getCertificateChain(alias) ?: error("в файле нет цепочки сертификатов")
+        // Последний в цепочке — CA сервера: только ему и доверяем.
+        val ca = chain.last() as X509Certificate
+        val trust = KeyStore.getInstance(KeyStore.getDefaultType()).apply { load(null, null); setCertificateEntry("dela-ca", ca) }
+        val kmf = KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm()).apply { init(ks, pass) }
+        val tmf = TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm()).apply { init(trust) }
+        val ctx = SSLContext.getInstance("TLS").apply { init(kmf.keyManagers, tmf.trustManagers, null) }
+        return SniSocketFactory(ctx.socketFactory)
+    }
+
+    // Сертификат уже проверен своим CA; дополнительно — что это сервер «dela».
+    val hostnameVerifier = HostnameVerifier { _, session ->
+        runCatching {
+            val cert = session.peerCertificates.first() as X509Certificate
+            cert.subjectAlternativeNames?.any { it[1] == SERVER_NAME } == true
+        }.getOrDefault(false)
+    }
+
+    // Подключение по IP: имя «dela» в TLS ставим сами, иначе stunnel отправит в SSH.
+    private class SniSocketFactory(private val d: SSLSocketFactory) : SSLSocketFactory() {
+        private fun sni(s: Socket): Socket {
+            (s as? SSLSocket)?.let { ssl ->
+                val p = ssl.sslParameters
+                p.serverNames = listOf(SNIHostName(SERVER_NAME))
+                ssl.sslParameters = p
+            }
+            return s
+        }
+        override fun getDefaultCipherSuites(): Array<String> = d.defaultCipherSuites
+        override fun getSupportedCipherSuites(): Array<String> = d.supportedCipherSuites
+        override fun createSocket(s: Socket?, host: String?, port: Int, autoClose: Boolean): Socket = sni(d.createSocket(s, host, port, autoClose))
+        override fun createSocket(host: String?, port: Int): Socket = sni(d.createSocket(host, port))
+        override fun createSocket(host: String?, port: Int, localHost: InetAddress?, localPort: Int): Socket = sni(d.createSocket(host, port, localHost, localPort))
+        override fun createSocket(host: InetAddress?, port: Int): Socket = sni(d.createSocket(host, port))
+        override fun createSocket(address: InetAddress?, port: Int, localAddress: InetAddress?, localPort: Int): Socket = sni(d.createSocket(address, port, localAddress, localPort))
+    }
+}

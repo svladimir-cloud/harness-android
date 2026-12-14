@@ -2,7 +2,9 @@ package ru.harness.dela
 
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -45,6 +47,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarDuration
@@ -561,13 +564,39 @@ fun SettingsScreen(onSaved: () -> Unit) {
     val scope = rememberCoroutineScope()
     var url by remember { mutableStateOf(Prefs.serverUrl(context)) }
     var token by remember { mutableStateOf(Prefs.token(context)) }
+    var certPassword by remember { mutableStateOf("") }
+    var certBytes by remember { mutableStateOf<ByteArray?>(null) }
+    var certName by remember { mutableStateOf(Tls.subject(context)) }
     var status by remember { mutableStateOf<String?>(null) }
+    val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            certBytes = runCatching { context.contentResolver.openInputStream(uri)?.use { it.readBytes() } }.getOrNull()
+            status = if (certBytes == null) "Не удалось прочитать файл" else "Файл выбран — введите пароль и нажмите «Сохранить»"
+        }
+    }
 
-    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text("Адрес сервера и токен приложения — из шага 10 docs/deploy.md.", style = MaterialTheme.typography.bodyMedium)
-        OutlinedTextField(value = url, onValueChange = { url = it }, label = { Text("Адрес, например https://app.example.ru") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-        OutlinedTextField(value = token, onValueChange = { token = it }, label = { Text("Токен") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-        Button(onClick = {
+    SettingsContent(
+        url = url, onUrl = { url = it },
+        token = token, onToken = { token = it },
+        certName = certName, certPicked = certBytes != null,
+        certPassword = certPassword, onCertPassword = { certPassword = it },
+        onPickCert = { pick.launch(arrayOf("application/x-pkcs12", "application/octet-stream", "*/*")) },
+        status = status,
+        version = BuildInfo.version(context),
+        onSave = save@{
+            val bytes = certBytes
+            if (bytes != null) {
+                val err = Tls.import(context, bytes, certPassword)
+                if (err != null) {
+                    status = err
+                    Usage.log(context, "settings.cert", "ok" to false)
+                    return@save
+                }
+                certBytes = null
+                certPassword = ""
+                certName = Tls.subject(context)
+                Usage.log(context, "settings.cert", "ok" to true)
+            }
             Prefs.save(context, url, token)
             scope.launch {
                 status = try {
@@ -582,10 +611,45 @@ fun SettingsScreen(onSaved: () -> Unit) {
                     "Не подключилось: ${e.message}"
                 }
             }
-        }) { Text("Сохранить и проверить") }
-        status?.let { Text(it) }
-        HorizontalDivider()
-        Text("Версия ${BuildInfo.version(context)}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+        }
+    )
+}
+
+@Composable
+fun SettingsContent(
+    url: String, onUrl: (String) -> Unit,
+    token: String, onToken: (String) -> Unit,
+    certName: String?, certPicked: Boolean,
+    certPassword: String, onCertPassword: (String) -> Unit,
+    onPickCert: () -> Unit,
+    status: String?,
+    version: String,
+    onSave: () -> Unit
+) {
+    LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        item { Text("Сервер", style = MaterialTheme.typography.titleMedium) }
+        item { OutlinedTextField(value = url, onValueChange = onUrl, label = { Text("Адрес: https://IP-сервера") }, singleLine = true, modifier = Modifier.fillMaxWidth()) }
+        item { OutlinedTextField(value = token, onValueChange = onToken, label = { Text("Токен приложения") }, singleLine = true, modifier = Modifier.fillMaxWidth()) }
+        item { Text("Сертификат телефона", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 8.dp)) }
+        item {
+            Text(
+                when {
+                    certPicked -> "Выбран новый файл"
+                    certName != null -> "Загружен ✓ ($certName)"
+                    else -> "Не загружен. Нужен файл phone.p12 с сервера и его пароль."
+                },
+                style = MaterialTheme.typography.bodyMedium,
+                color = if (certName == null && !certPicked) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.secondary
+            )
+        }
+        item { OutlinedButton(onClick = onPickCert) { Text(if (certName != null) "Заменить файл" else "Выбрать файл") } }
+        if (certPicked) item {
+            OutlinedTextField(value = certPassword, onValueChange = onCertPassword, label = { Text("Пароль сертификата") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        }
+        item { Button(onClick = onSave, modifier = Modifier.padding(top = 8.dp)) { Text("Сохранить и проверить") } }
+        status?.let { item { Text(it) } }
+        item { HorizontalDivider() }
+        item { Text("Версия $version", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary) }
     }
 }
 
