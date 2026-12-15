@@ -45,8 +45,10 @@ object Outbox {
 
     fun pendingCaptures(context: Context): List<String> = all(context).filter { it.type == "capture" }.map { it.text }
 
-    fun addCapture(context: Context, text: String, key: String = newKey(), writtenAt: String = Instant.now().toString()) {
-        synchronized(lock) { save(context, all(context) + Item(key, "capture", text, 0, "", writtenAt)) }
+    fun addCapture(context: Context, text: String, key: String = newKey(), writtenAt: String = Instant.now().toString(), choice: CaptureChoice? = null) {
+        val opts = JSONObject()
+        choice?.let { c -> opts.put("as", c.asKind); c.sphere?.let { opts.put("sphere", it) } }
+        synchronized(lock) { save(context, all(context) + Item(key, "capture", text, 0, opts.toString(), writtenAt)) }
         SyncWorker.kick(context)
     }
 
@@ -87,7 +89,13 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
             val item = Outbox.all(ctx).firstOrNull() ?: break
             try {
                 when (item.type) {
-                    "capture" -> api.capture(item.text, key = item.id, writtenAt = item.writtenAt, noQuestions = true)
+                    "capture" -> {
+                        val opts = runCatching { JSONObject(item.body) }.getOrDefault(JSONObject())
+                        api.capture(
+                            item.text, sphere = opts.optStringOrNull("sphere"), key = item.id, writtenAt = item.writtenAt,
+                            noQuestions = true, asKind = opts.optStringOrNull("as")
+                        )
+                    }
                     "patch" -> api.patchRaw(item.taskId, JSONObject(item.body))
                     "feedback" -> api.feedback(item.text, item.body)
                 }

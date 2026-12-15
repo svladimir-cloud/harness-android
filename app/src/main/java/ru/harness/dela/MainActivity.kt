@@ -262,7 +262,7 @@ fun NowScreen(resumeTick: Int, snackbar: SnackbarHostState) {
         error = error,
         labels = labels,
         pending = pending,
-        capture = { InlineCapture(onDone = { reload() }, snackbar = snackbar) },
+        capture = { InlineCapture(onDone = { reload() }, snackbar = snackbar, labels = labels) },
         actions = NowActions(
             onRefresh = { reload(); Usage.log(context, "now.refresh") },
             onSomedayToggle = { open -> Usage.log(context, "now.someday_toggle", "open" to open) },
@@ -370,10 +370,17 @@ fun sphereLabels(api: Api): List<String> {
 }
 
 @Composable
-fun InlineCapture(onDone: () -> Unit, snackbar: SnackbarHostState) {
+fun InlineCapture(
+    onDone: () -> Unit,
+    snackbar: SnackbarHostState,
+    labels: List<String> = emptyList(),
+    initialText: String = "",
+    initialChoice: CaptureChoice = CaptureChoice()
+) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var text by remember { mutableStateOf("") }
+    var text by remember { mutableStateOf(initialText) }
+    var choice by remember { mutableStateOf(initialChoice) }
     var busy by remember { mutableStateOf(false) }
     var question by remember { mutableStateOf<String?>(null) }
     var clarify by remember { mutableStateOf<String?>(null) }
@@ -388,8 +395,9 @@ fun InlineCapture(onDone: () -> Unit, snackbar: SnackbarHostState) {
         val writtenAt = java.time.Instant.now().toString()
         scope.launch {
             try {
-                val r = Api(context).capture(t, clarify, key = key, writtenAt = writtenAt)
-                Usage.log(context, "capture.sent", "source" to "app", "kind" to r.kind, "ms" to (System.currentTimeMillis() - started), "fallback" to r.fallback, "clarified" to (clarify != null))
+                val sentChoice = choice
+                val r = Api(context).capture(t, clarify, sphere = sentChoice.sphere, key = key, writtenAt = writtenAt, asKind = sentChoice.asKind)
+                Usage.log(context, "capture.sent", "source" to "app", "idea" to sentChoice.idea, "sphere_set" to (sentChoice.sphere != null), "kind" to r.kind, "ms" to (System.currentTimeMillis() - started), "fallback" to r.fallback, "clarified" to (clarify != null))
                 text = ""
                 if (r.kind == "unclear") {
                     question = r.question
@@ -397,14 +405,16 @@ fun InlineCapture(onDone: () -> Unit, snackbar: SnackbarHostState) {
                 } else {
                     question = null
                     clarify = null
+                    choice = CaptureChoice()
                     onDone()
                     RefreshWorker.refreshNow(context)
                     snackbar.showSnackbar(r.summary + if (r.fallback) " (не разобрано — поправьте сферу)" else "")
                 }
             } catch (e: Exception) {
                 if (Outbox.isOffline(e)) {
-                    Outbox.addCapture(context, clarify?.let { "$it\nУточнение: $t" } ?: t, key, writtenAt)
+                    Outbox.addCapture(context, clarify?.let { "$it\nУточнение: $t" } ?: t, key, writtenAt, choice)
                     Usage.log(context, "capture.queued", "source" to "app")
+                    choice = CaptureChoice()
                     text = ""
                     question = null
                     clarify = null
@@ -427,7 +437,7 @@ fun InlineCapture(onDone: () -> Unit, snackbar: SnackbarHostState) {
                 value = text,
                 onValueChange = { text = it },
                 modifier = Modifier.weight(1f),
-                placeholder = { Text(if (question != null) "Ответ" else "Записать: дело, идея, встреча…") },
+                placeholder = { Text(if (question != null) "Ответ" else "Записать дело или идею…") },
                 singleLine = false,
                 maxLines = 4,
                 shape = RoundedCornerShape(14.dp),
@@ -437,6 +447,12 @@ fun InlineCapture(onDone: () -> Unit, snackbar: SnackbarHostState) {
             Spacer(Modifier.width(8.dp))
             if (busy) CircularProgressIndicator(modifier = Modifier.width(24.dp).height(24.dp), strokeWidth = 2.dp)
             else Button(onClick = { send() }, enabled = text.isNotBlank(), contentPadding = PaddingValues(horizontal = 14.dp)) { Text("→") }
+        }
+        // Пока поле пустое — экран не загромождаем; начали писать — 💡 и сферы.
+        if (text.isNotBlank() && question == null) {
+            Spacer(Modifier.height(6.dp))
+            CaptureOptions(choice, labels) { choice = it }
+            CaptureHint(choice)
         }
     }
 }

@@ -155,9 +155,11 @@ class Api(private val context: Context) {
         sphere: String? = null,
         key: String? = null,
         writtenAt: String? = null,
-        noQuestions: Boolean = false
+        noQuestions: Boolean = false,
+        asKind: String? = null
     ): CaptureResult = withContext(Dispatchers.IO) {
         val body = JSONObject().put("text", text)
+        if (asKind != null) body.put("as", asKind)
         if (key != null) body.put("key", key)
         if (writtenAt != null) body.put("writtenAt", writtenAt)
         if (noQuestions) body.put("noQuestions", true)

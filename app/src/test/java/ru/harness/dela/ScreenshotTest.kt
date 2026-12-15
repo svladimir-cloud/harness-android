@@ -112,6 +112,25 @@ class ScreenshotTest {
     }
 
     @Test
+    fun capture_with_options() = shot("06b-capture-options") {
+        Box(Modifier.fillMaxSize()) {
+            CaptureCard(
+                initial = "кружок по 3D-печати для 7 класса", source = "widget", onClose = {},
+                initialChoice = CaptureChoice(idea = true, sphere = "Преподавание"), labels = labels
+            )
+        }
+    }
+
+    @Test
+    fun now_typing() = shot("01b-now-typing") {
+        frame(0) {
+            NowContent(busyDay(), false, null, labels, {
+                InlineCapture(onDone = {}, snackbar = SnackbarHostState(), labels = labels, initialText = "купить батарейки", initialChoice = CaptureChoice(sphere = "Дом"))
+            }, NowActions())
+        }
+    }
+
+    @Test
     fun capture_question() = shot("07-capture-question") {
         Box(Modifier.fillMaxSize()) { CaptureCard(initial = "", source = "widget", onClose = {}, initialQuestion = "Во сколько встреча?") }
     }
