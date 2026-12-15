@@ -1,35 +1,35 @@
-# main @ 5d2929a
+# main @ 6480676
 
-- время: 2026-12-15T04:47:22Z
+- время: 2026-12-15T05:00:19Z
 - сборка: success
-- запуск: https://github.com/svladimir-cloud/harness-android/actions/runs/49465582662
+- запуск: https://github.com/svladimir-cloud/harness-android/actions/runs/49467240998
 
 ## Ошибки
 ```
 ```
 ## Хвост
 ```
+> Task :app:writeReleaseAppMetadata
 > Task :app:writeReleaseSigningConfigVersions
-> Task :app:optimizeReleaseResources
-> Task :app:compileReleaseKotlin
 > Task :app:compileDebugKotlin
-> Task :app:compileReleaseJavaWithJavac NO-SOURCE
+> Task :app:compileReleaseKotlin
 > Task :app:compileDebugJavaWithJavac NO-SOURCE
-> Task :app:processDebugJavaRes
 > Task :app:bundleDebugClassesToRuntimeJar
 > Task :app:bundleDebugClassesToCompileJar
-> Task :app:dexBuilderRelease
-> Task :app:mergeReleaseGlobalSynthetics
-> Task :app:generateReleaseLintVitalReportModel
-> Task :app:processReleaseJavaRes
+> Task :app:processDebugJavaRes
+> Task :app:compileReleaseJavaWithJavac NO-SOURCE
 > Task :app:compileDebugUnitTestKotlin
+> Task :app:dexBuilderRelease
 > Task :app:compileDebugUnitTestJavaWithJavac NO-SOURCE
 > Task :app:processDebugUnitTestJavaRes
-> Task :app:mergeReleaseJavaResource
-> Task :app:mergeDexRelease
 > Task :app:testDebugUnitTest
 > Task :app:finalizeTestRoborazziDebug
 > Task :app:recordRoborazziDebug
+> Task :app:mergeReleaseGlobalSynthetics
+> Task :app:generateReleaseLintVitalReportModel
+> Task :app:processReleaseJavaRes
+> Task :app:mergeReleaseJavaResource
+> Task :app:mergeDexRelease
 > Task :app:compileReleaseArtProfile
 > Task :app:lintVitalAnalyzeRelease
 > Task :app:lintVitalReportRelease
@@ -37,7 +37,7 @@
 > Task :app:packageRelease
 > Task :app:createReleaseApkListingFileRedirect
 > Task :app:assembleRelease
-gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/gradle-1797309963525.json
+gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/gradle-1797310733069.json
 
 [Incubating] Problems report is available at: file:///home/runner/work/harness-android/harness-android/build/reports/problems/problems-report.html
 
@@ -47,6 +47,6 @@ You can use '--warning-mode all' to show the individual deprecation warnings and
 
 For more on this, please refer to https://docs.gradle.org/8.14.3/userguide/command_line_interface.html#sec:command_line_warnings in the Gradle documentation.
 
-BUILD SUCCESSFUL in 1m 19s
+BUILD SUCCESSFUL in 1m 24s
 75 actionable tasks: 75 executed
 ```
