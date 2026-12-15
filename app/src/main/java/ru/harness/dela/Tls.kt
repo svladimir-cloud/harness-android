@@ -65,10 +65,21 @@ object Tls {
         val pass = password.toCharArray()
         val ks = KeyStore.getInstance("PKCS12").apply { load(ByteArrayInputStream(bytes), pass) }
         val alias = ks.aliases().toList().firstOrNull { ks.isKeyEntry(it) } ?: error("в файле нет ключа")
-        val chain = ks.getCertificateChain(alias) ?: error("в файле нет цепочки сертификатов")
-        // Последний в цепочке — CA сервера: только ему и доверяем.
-        val ca = chain.last() as X509Certificate
-        val trust = KeyStore.getInstance(KeyStore.getDefaultType()).apply { load(null, null); setCertificateEntry("dela-ca", ca) }
+        // CA сервера ищем по всему файлу: на Android (BouncyCastle) цепочка ключа
+        // может быть из одного сертификата телефона, а CA — отдельной записью.
+        // Берём только сертификаты-CA (или самоподписанные), не сертификат телефона.
+        val all = mutableListOf<X509Certificate>()
+        for (a in ks.aliases().toList()) {
+            ks.getCertificateChain(a)?.forEach { (it as? X509Certificate)?.let(all::add) }
+            (ks.getCertificate(a) as? X509Certificate)?.let(all::add)
+        }
+        val cas = all.distinctBy { it.encoded.contentHashCode() }
+            .filter { it.basicConstraints >= 0 || it.subjectX500Principal == it.issuerX500Principal }
+        if (cas.isEmpty()) error("в файле нет сертификата CA (сертификатов: ${all.size})")
+        val trust = KeyStore.getInstance(KeyStore.getDefaultType()).apply {
+            load(null, null)
+            cas.forEachIndexed { i, c -> setCertificateEntry("dela-ca-$i", c) }
+        }
         val kmf = KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm()).apply { init(ks, pass) }
         val tmf = TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm()).apply { init(trust) }
         val ctx = SSLContext.getInstance("TLS").apply { init(kmf.keyManagers, tmf.trustManagers, null) }
