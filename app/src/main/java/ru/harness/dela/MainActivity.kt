@@ -72,6 +72,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
@@ -568,6 +569,17 @@ fun SettingsScreen(onSaved: () -> Unit) {
     var certBytes by remember { mutableStateOf<ByteArray?>(null) }
     var certName by remember { mutableStateOf(Tls.subject(context)) }
     var status by remember { mutableStateOf<String?>(null) }
+    // Токен — из текстового файла (dela-token.txt с сервера): 64 знака руками не набрать.
+    val pickToken = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            val t = runCatching { context.contentResolver.openInputStream(uri)?.use { it.readBytes().toString(Charsets.UTF_8) } }.getOrNull()
+                ?.lineSequence()?.map { it.trim().removePrefix("APP_TOKEN=") }?.firstOrNull { it.isNotEmpty() }
+            if (t != null && t.length >= 32 && t.none { it.isWhitespace() }) {
+                token = t
+                status = "Токен загружен из файла"
+            } else status = "В файле нет токена"
+        }
+    }
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
             certBytes = runCatching { context.contentResolver.openInputStream(uri)?.use { it.readBytes() } }.getOrNull()
@@ -577,7 +589,7 @@ fun SettingsScreen(onSaved: () -> Unit) {
 
     SettingsContent(
         url = url, onUrl = { url = it },
-        token = token, onToken = { token = it },
+        token = token, onToken = { token = it }, onPickToken = { pickToken.launch(arrayOf("text/plain", "*/*")) },
         certName = certName, certPicked = certBytes != null,
         certPassword = certPassword, onCertPassword = { certPassword = it },
         onPickCert = { pick.launch(arrayOf("application/x-pkcs12", "application/octet-stream", "*/*")) },
@@ -618,7 +630,7 @@ fun SettingsScreen(onSaved: () -> Unit) {
 @Composable
 fun SettingsContent(
     url: String, onUrl: (String) -> Unit,
-    token: String, onToken: (String) -> Unit,
+    token: String, onToken: (String) -> Unit, onPickToken: () -> Unit,
     certName: String?, certPicked: Boolean,
     certPassword: String, onCertPassword: (String) -> Unit,
     onPickCert: () -> Unit,
@@ -629,7 +641,13 @@ fun SettingsContent(
     LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item { Text("Сервер", style = MaterialTheme.typography.titleMedium) }
         item { OutlinedTextField(value = url, onValueChange = onUrl, label = { Text("Адрес: https://IP-сервера") }, singleLine = true, modifier = Modifier.fillMaxWidth()) }
-        item { OutlinedTextField(value = token, onValueChange = onToken, label = { Text("Токен приложения") }, singleLine = true, modifier = Modifier.fillMaxWidth()) }
+        item {
+            OutlinedTextField(
+                value = token, onValueChange = onToken, label = { Text("Токен приложения") }, singleLine = true,
+                visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth()
+            )
+        }
+        item { OutlinedButton(onClick = onPickToken) { Text("Токен из файла") } }
         item { Text("Сертификат телефона", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 8.dp)) }
         item {
             Text(
@@ -644,7 +662,7 @@ fun SettingsContent(
         }
         item { OutlinedButton(onClick = onPickCert) { Text(if (certName != null) "Заменить файл" else "Выбрать файл") } }
         if (certPicked) item {
-            OutlinedTextField(value = certPassword, onValueChange = onCertPassword, label = { Text("Пароль сертификата") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(value = certPassword, onValueChange = onCertPassword, label = { Text("Пароль сертификата") }, singleLine = true, visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth())
         }
         item { Button(onClick = onSave, modifier = Modifier.padding(top = 8.dp)) { Text("Сохранить и проверить") } }
         status?.let { item { Text(it) } }

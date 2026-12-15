@@ -108,11 +108,11 @@ class ScreenshotTest {
 
     @Test
     fun settings_first_run() = shot("08-settings-empty") {
-        frame(2) { SettingsContent("", {}, "", {}, null, false, "", {}, {}, null, "0.1.7", {}) }
+        frame(2) { SettingsContent("", {}, "", {}, {}, null, false, "", {}, {}, null, "0.1.7", {}) }
     }
 
     @Test
     fun settings_cert_picked() = shot("09-settings-cert") {
-        frame(2) { SettingsContent("https://203.0.113.10", {}, "••••••••", {}, null, true, "", {}, {}, "Файл выбран — введите пароль и нажмите «Сохранить»", "0.1.7", {}) }
+        frame(2) { SettingsContent("https://203.0.113.10", {}, "0123456789abcdef0123456789abcdef", {}, {}, null, true, "", {}, {}, "Файл выбран — введите пароль и нажмите «Сохранить»", "0.1.7", {}) }
     }
 }
