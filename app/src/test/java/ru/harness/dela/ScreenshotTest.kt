@@ -43,7 +43,7 @@ class ScreenshotTest {
             )),
             Group("week", "Неделя", listOf(task(6, "ДЗ 04 по машинному обучению", "Учёба", d(3)))),
             Group("later", "Позже", emptyList()),
-            Group("someday", "Без срока", listOf(task(7, "Разобрать полку", "Дом"), task(8, "Почитать про виджеты", "Личное")))
+            Group("someday", "Без срока", listOf(task(7, "Разобрать полку", "Дом"), task(8, "найди статью про маятники", "Личное", notes = "Не разобрано автоматически (нужен агент).")))
         ),
         events = listOf(Event("Урок, 9 класс", System.currentTimeMillis() + 3_600_000, System.currentTimeMillis() + 6_300_000, false, "Преподавание", "Гимназия")),
         doneToday = 3
@@ -104,5 +104,15 @@ class ScreenshotTest {
     @Test
     fun capture_question() = shot("07-capture-question") {
         Box(Modifier.fillMaxSize()) { CaptureCard(initial = "", source = "widget", onClose = {}, initialQuestion = "Во сколько встреча?") }
+    }
+
+    @Test
+    fun settings_first_run() = shot("08-settings-empty") {
+        frame(2) { SettingsContent("", {}, "", {}, {}, null, false, "", {}, {}, null, "0.1.7", {}) }
+    }
+
+    @Test
+    fun settings_cert_picked() = shot("09-settings-cert") {
+        frame(2) { SettingsContent("https://203.0.113.10", {}, "0123456789abcdef0123456789abcdef", {}, {}, null, true, "", {}, {}, "Файл выбран — введите пароль и нажмите «Сохранить»", "0.1.7", {}) }
     }
 }

@@ -6,6 +6,7 @@ import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import java.net.HttpURLConnection
+import javax.net.ssl.HttpsURLConnection
 import java.net.URL
 
 // Модели — ровно то, что отдаёт infra/tasks-api/api.mjs.
@@ -23,6 +24,9 @@ data class Task(
     val fromWife: Boolean,
     val attachments: Int
 ) {
+    // Запись, которую сервер не разобрал сам (дело с пометкой в заметке).
+    val unsorted: Boolean get() = notes.startsWith("Не разобрано автоматически")
+
     companion object {
         fun from(o: JSONObject) = Task(
             id = o.getInt("id"),
@@ -73,6 +77,11 @@ class Api(private val context: Context) {
         val token = Prefs.token(context)
         if (base.isBlank() || token.isBlank()) throw ApiException("Не настроен сервер: откройте «Настройки»")
         val conn = (URL("$base/api/app$path").openConnection() as HttpURLConnection).apply {
+            // Свой сервер по IP: mTLS с сертификатом телефона (Tls.kt).
+            if (this is HttpsURLConnection) Tls.socketFactory(context)?.let {
+                sslSocketFactory = it
+                hostnameVerifier = Tls.hostnameVerifier
+            }
             requestMethod = if (method == "PATCH") "POST" else method
             if (method == "PATCH") setRequestProperty("X-HTTP-Method-Override", "PATCH")
             connectTimeout = 10_000

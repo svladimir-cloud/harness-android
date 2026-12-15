@@ -1,4 +1,5 @@
-# Сборка, юнит-тесты и скриншоты экранов. Итог и скриншоты — в ветку ci-status
+# Сборка, юнит-тесты и скриншоты экранов (recordRoborazziDebug гоняет все
+# юнит-тесты debug, в том числе скриншоты). Итог и скриншоты — в ветку ci-status
 # (папка <ветка>/): сессия Claude читает их через git. На main с ключом подписи —
 # ещё и релиз с APK для Obtainium.
 name: build
@@ -25,6 +26,12 @@ jobs:
           distribution: temurin
           java-version: "17"
       - uses: gradle/actions/setup-gradle@v4
+      # Robolectric сам качает android-all (~100 МБ) в ~/.m2 — кэшируем: и быстрее,
+      # и меньше случайных сбоев скачивания.
+      - uses: actions/cache@v4
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: robolectric-${{ hashFiles('app/build.gradle.kts') }}
 
       - name: Ключ подписи
         env:
@@ -41,7 +48,7 @@ jobs:
           DELA_KEYSTORE_PASSWORD: ${{ secrets.DELA_KEYSTORE_PASSWORD }}
         run: |
           set -o pipefail
-          ./gradlew --no-daemon testReleaseUnitTest recordRoborazziDebug assembleRelease 2>&1 | tee build.log
+          ./gradlew --no-daemon recordRoborazziDebug assembleRelease 2>&1 | tee build.log
 
       - uses: actions/upload-artifact@v4
         if: always()

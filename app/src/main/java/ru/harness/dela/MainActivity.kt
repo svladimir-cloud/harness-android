@@ -2,13 +2,17 @@ package ru.harness.dela
 
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -43,6 +47,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarDuration
@@ -67,6 +72,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
@@ -265,7 +271,7 @@ fun NowContent(
         item {
             Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    if (data != null) "${ruDate(data.today)} · сделано сегодня: ${data.doneToday}" else "",
+                    if (data != null) "${fullDate(data.today)} · сделано: ${data.doneToday}" else "",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.secondary,
                     modifier = Modifier.weight(1f)
@@ -405,6 +411,7 @@ fun GroupHeader(g: Group, collapsed: Boolean?, onToggle: () -> Unit) {
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun TaskRow(
     t: Task,
@@ -429,7 +436,8 @@ fun TaskRow(
                     t.label,
                     t.due?.let { if (group == "today") null else ruDate(it) },
                     t.time,
-                    if (t.attachments > 0) "📎${t.attachments}" else null
+                    if (t.attachments > 0) "📎${t.attachments}" else null,
+                    if (t.unsorted) "⚠ не разобрано — проверьте сферу" else null
                 ).joinToString(" · ")
                 Text(meta, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
             }
@@ -437,25 +445,34 @@ fun TaskRow(
         if (expanded) {
             if (t.notes.isNotBlank()) Text(t.notes, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(start = 52.dp, bottom = 6.dp))
             val today = LocalDate.now()
-            LazyRow(contentPadding = PaddingValues(start = 44.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                item { AssistChip(onClick = { onMove("today", today.toString()) }, label = { Text("Сегодня") }) }
-                item { AssistChip(onClick = { onMove("tomorrow", today.plusDays(1).toString()) }, label = { Text("Завтра") }) }
-                item { AssistChip(onClick = { onMove("week", today.plusDays(7).toString()) }, label = { Text("+неделя") }) }
-                item { AssistChip(onClick = { onMove("none", null) }, label = { Text("Без срока") }) }
-                item {
-                    Box {
-                        AssistChip(onClick = { sphereMenu = true }, label = { Text("Сфера") })
-                        DropdownMenu(expanded = sphereMenu, onDismissRequest = { sphereMenu = false }) {
-                            for (l in labels) DropdownMenuItem(text = { Text(l) }, onClick = { sphereMenu = false; onSphere(l) })
-                        }
+            FlowRow(
+                modifier = Modifier.padding(start = 44.dp, end = 8.dp, bottom = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                AssistChip(onClick = { onMove("today", today.toString()) }, label = { Text("Сегодня") })
+                AssistChip(onClick = { onMove("tomorrow", today.plusDays(1).toString()) }, label = { Text("Завтра") })
+                AssistChip(onClick = { onMove("week", today.plusDays(7).toString()) }, label = { Text("+неделя") })
+                AssistChip(onClick = { onMove("none", null) }, label = { Text("Без срока") })
+                Box {
+                    AssistChip(onClick = { sphereMenu = true }, label = { Text("Сфера") })
+                    DropdownMenu(expanded = sphereMenu, onDismissRequest = { sphereMenu = false }) {
+                        for (l in labels) DropdownMenuItem(text = { Text(l) }, onClick = { sphereMenu = false; onSphere(l) })
                     }
                 }
-                item { AssistChip(onClick = onDelete, label = { Text("Удалить") }) }
+                AssistChip(onClick = onDelete, label = { Text("Удалить") })
             }
         }
         HorizontalDivider(modifier = Modifier.padding(start = 52.dp), color = Color(0x14000000))
     }
 }
+
+// «пн, 14 декабря» — для строки над списком.
+fun fullDate(ymd: String): String = runCatching {
+    val d = LocalDate.parse(ymd)
+    val wd = listOf("пн", "вт", "ср", "чт", "пт", "сб", "вс")[d.dayOfWeek.value - 1]
+    val months = listOf("января", "февраля", "марта", "апреля", "мая", "июня", "июля", "августа", "сентября", "октября", "ноября", "декабря")
+    "$wd, ${d.dayOfMonth} ${months[d.monthValue - 1]}"
+}.getOrDefault(ymd)
 
 fun ruDate(ymd: String): String = runCatching {
     val d = LocalDate.parse(ymd)
@@ -548,13 +565,50 @@ fun SettingsScreen(onSaved: () -> Unit) {
     val scope = rememberCoroutineScope()
     var url by remember { mutableStateOf(Prefs.serverUrl(context)) }
     var token by remember { mutableStateOf(Prefs.token(context)) }
+    var certPassword by remember { mutableStateOf("") }
+    var certBytes by remember { mutableStateOf<ByteArray?>(null) }
+    var certName by remember { mutableStateOf(Tls.subject(context)) }
     var status by remember { mutableStateOf<String?>(null) }
+    // Токен — из текстового файла (dela-token.txt с сервера): 64 знака руками не набрать.
+    val pickToken = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            val t = runCatching { context.contentResolver.openInputStream(uri)?.use { it.readBytes().toString(Charsets.UTF_8) } }.getOrNull()
+                ?.lineSequence()?.map { it.trim().removePrefix("APP_TOKEN=") }?.firstOrNull { it.isNotEmpty() }
+            if (t != null && t.length >= 32 && t.none { it.isWhitespace() }) {
+                token = t
+                status = "Токен загружен из файла"
+            } else status = "В файле нет токена"
+        }
+    }
+    val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            certBytes = runCatching { context.contentResolver.openInputStream(uri)?.use { it.readBytes() } }.getOrNull()
+            status = if (certBytes == null) "Не удалось прочитать файл" else "Файл выбран — введите пароль и нажмите «Сохранить»"
+        }
+    }
 
-    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text("Адрес сервера и токен приложения — из шага 10 docs/deploy.md.", style = MaterialTheme.typography.bodyMedium)
-        OutlinedTextField(value = url, onValueChange = { url = it }, label = { Text("Адрес, например https://app.example.ru") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-        OutlinedTextField(value = token, onValueChange = { token = it }, label = { Text("Токен") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-        Button(onClick = {
+    SettingsContent(
+        url = url, onUrl = { url = it },
+        token = token, onToken = { token = it }, onPickToken = { pickToken.launch(arrayOf("text/plain", "*/*")) },
+        certName = certName, certPicked = certBytes != null,
+        certPassword = certPassword, onCertPassword = { certPassword = it },
+        onPickCert = { pick.launch(arrayOf("application/x-pkcs12", "application/octet-stream", "*/*")) },
+        status = status,
+        version = BuildInfo.version(context),
+        onSave = save@{
+            val bytes = certBytes
+            if (bytes != null) {
+                val err = Tls.import(context, bytes, certPassword)
+                if (err != null) {
+                    status = err
+                    Usage.log(context, "settings.cert", "ok" to false)
+                    return@save
+                }
+                certBytes = null
+                certPassword = ""
+                certName = Tls.subject(context)
+                Usage.log(context, "settings.cert", "ok" to true)
+            }
             Prefs.save(context, url, token)
             scope.launch {
                 status = try {
@@ -569,10 +623,51 @@ fun SettingsScreen(onSaved: () -> Unit) {
                     "Не подключилось: ${e.message}"
                 }
             }
-        }) { Text("Сохранить и проверить") }
-        status?.let { Text(it) }
-        HorizontalDivider()
-        Text("Версия ${BuildInfo.version(context)}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+        }
+    )
+}
+
+@Composable
+fun SettingsContent(
+    url: String, onUrl: (String) -> Unit,
+    token: String, onToken: (String) -> Unit, onPickToken: () -> Unit,
+    certName: String?, certPicked: Boolean,
+    certPassword: String, onCertPassword: (String) -> Unit,
+    onPickCert: () -> Unit,
+    status: String?,
+    version: String,
+    onSave: () -> Unit
+) {
+    LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        item { Text("Сервер", style = MaterialTheme.typography.titleMedium) }
+        item { OutlinedTextField(value = url, onValueChange = onUrl, label = { Text("Адрес: https://IP-сервера") }, singleLine = true, modifier = Modifier.fillMaxWidth()) }
+        item {
+            OutlinedTextField(
+                value = token, onValueChange = onToken, label = { Text("Токен приложения") }, singleLine = true,
+                visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth()
+            )
+        }
+        item { OutlinedButton(onClick = onPickToken) { Text("Токен из файла") } }
+        item { Text("Сертификат телефона", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 8.dp)) }
+        item {
+            Text(
+                when {
+                    certPicked -> "Выбран новый файл"
+                    certName != null -> "Загружен ✓ ($certName)"
+                    else -> "Не загружен. Нужен файл phone.p12 с сервера и его пароль."
+                },
+                style = MaterialTheme.typography.bodyMedium,
+                color = if (certName == null && !certPicked) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.secondary
+            )
+        }
+        item { OutlinedButton(onClick = onPickCert) { Text(if (certName != null) "Заменить файл" else "Выбрать файл") } }
+        if (certPicked) item {
+            OutlinedTextField(value = certPassword, onValueChange = onCertPassword, label = { Text("Пароль сертификата") }, singleLine = true, visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth())
+        }
+        item { Button(onClick = onSave, modifier = Modifier.padding(top = 8.dp)) { Text("Сохранить и проверить") } }
+        status?.let { item { Text(it) } }
+        item { HorizontalDivider() }
+        item { Text("Версия $version", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary) }
     }
 }
 

@@ -30,6 +30,11 @@ object Prefs {
         secure(context).edit().putString("url", url.trim().trimEnd('/')).putString("token", token.trim()).apply()
     }
 
+    fun certPassword(context: Context): String = secure(context).getString("cert_pass", "") ?: ""
+    fun saveCertPassword(context: Context, password: String) {
+        secure(context).edit().putString("cert_pass", password).apply()
+    }
+
     fun cachedNow(context: Context): String? = plain(context).getString("now", null)
     fun cacheNow(context: Context, json: String) {
         plain(context).edit().putString("now", json).putLong("now_at", System.currentTimeMillis()).apply()
