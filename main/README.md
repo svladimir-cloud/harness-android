@@ -1,43 +1,43 @@
-# main @ fb8a95e
+# main @ 92ed241
 
-- время: 2026-12-14T13:42:30Z
+- время: 2026-12-15T04:25:55Z
 - сборка: success
-- запуск: https://github.com/svladimir-cloud/harness-android/actions/runs/49299463883
+- запуск: https://github.com/svladimir-cloud/harness-android/actions/runs/49462767069
 
 ## Ошибки
 ```
 ```
 ## Хвост
 ```
-> Task :app:processReleaseUnitTestJavaRes
+> Task :app:writeReleaseSigningConfigVersions
+> Task :app:optimizeReleaseResources
+> Task :app:compileReleaseKotlin
+> Task :app:compileReleaseJavaWithJavac NO-SOURCE
+> Task :app:compileDebugKotlin
+> Task :app:dexBuilderRelease
+> Task :app:compileDebugJavaWithJavac NO-SOURCE
+> Task :app:bundleDebugClassesToRuntimeJar
+> Task :app:bundleDebugClassesToCompileJar
+> Task :app:processDebugJavaRes
+> Task :app:mergeReleaseGlobalSynthetics
+> Task :app:generateReleaseLintVitalReportModel
+> Task :app:processReleaseJavaRes
 > Task :app:compileDebugUnitTestKotlin
-> Task :app:mergeDexRelease
-> Task :app:testReleaseUnitTest
-> Task :app:finalizeTestRoborazziRelease SKIPPED
 > Task :app:compileDebugUnitTestJavaWithJavac NO-SOURCE
 > Task :app:processDebugUnitTestJavaRes
+> Task :app:mergeReleaseJavaResource
+> Task :app:mergeDexRelease
+> Task :app:lintVitalAnalyzeRelease
 > Task :app:testDebugUnitTest
 > Task :app:finalizeTestRoborazziDebug
 > Task :app:recordRoborazziDebug
-> Task :app:compressReleaseAssets
-> Task :app:extractReleaseVersionControlInfo
-> Task :app:extractProguardFiles
-> Task :app:compileReleaseArtProfile
-> Task :app:generateReleaseLintVitalReportModel
-> Task :app:collectReleaseDependencies
-> Task :app:sdkReleaseDependencyData
-> Task :app:optimizeReleaseResources
-> Task :app:mergeReleaseJavaResource
-> Task :app:validateSigningRelease
-> Task :app:writeReleaseAppMetadata
-> Task :app:writeReleaseSigningConfigVersions
-> Task :app:lintVitalAnalyzeRelease
 > Task :app:lintVitalReportRelease
 > Task :app:lintVitalRelease
+> Task :app:compileReleaseArtProfile
 > Task :app:packageRelease
 > Task :app:createReleaseApkListingFileRedirect
 > Task :app:assembleRelease
-gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/gradle-1797255596661.json
+gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/gradle-1797308683597.json
 
 [Incubating] Problems report is available at: file:///home/runner/work/harness-android/harness-android/build/reports/problems/problems-report.html
 
@@ -47,6 +47,6 @@ You can use '--warning-mode all' to show the individual deprecation warnings and
 
 For more on this, please refer to https://docs.gradle.org/8.14.3/userguide/command_line_interface.html#sec:command_line_warnings in the Gradle documentation.
 
-BUILD SUCCESSFUL in 2m 40s
-83 actionable tasks: 83 executed
+BUILD SUCCESSFUL in 1m 10s
+75 actionable tasks: 75 executed
 ```
