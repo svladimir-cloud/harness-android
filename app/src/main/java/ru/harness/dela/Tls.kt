@@ -20,7 +20,12 @@ import javax.net.ssl.TrustManagerFactory
 // в TLS (SNI). Телефон предъявляет свой сертификат из phone.p12 и доверяет
 // только своему CA из того же файла — системные CA здесь не используются.
 object Tls {
+    // Имя в сертификате сервера (проверяем его сами).
     const val SERVER_NAME = "dela"
+    // Имя в TLS (SNI), по которому stunnel выбирает приложение. С точкой:
+    // Android (Conscrypt) не отправляет SNI без точки в имени — «dela» молча
+    // пропадало, и stunnel отвечал сертификатом SSH (2026-12-15).
+    const val SNI_NAME = "dela.harness"
     private const val FILE = "dela.p12"
 
     @Volatile private var cached: SSLSocketFactory? = null
@@ -99,7 +104,7 @@ object Tls {
         private fun sni(s: Socket): Socket {
             (s as? SSLSocket)?.let { ssl ->
                 val p = ssl.sslParameters
-                p.serverNames = listOf(SNIHostName(SERVER_NAME))
+                p.serverNames = listOf(SNIHostName(SNI_NAME))
                 ssl.sslParameters = p
             }
             return s
