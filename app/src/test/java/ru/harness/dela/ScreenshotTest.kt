@@ -86,6 +86,16 @@ class ScreenshotTest {
     }
 
     @Test
+    fun now_offline_pending() = shot("04b-now-offline-pending") {
+        frame(0) {
+            NowContent(
+                busyDay(), false, "Нет сети — показан сохранённый список, записи отправлю позже", labels, noCapture, NowActions(),
+                pending = listOf("позвонить в сервис насчёт стиралки", "идея: опрос учеников про формат кружка")
+            )
+        }
+    }
+
+    @Test
     fun ideas() = shot("05-ideas") {
         val list = listOf(
             Idea(1, "Задача про маятник с подвижной точкой подвеса", "Преподавание", "олимпиада", "Преподавание · олимпиада"),

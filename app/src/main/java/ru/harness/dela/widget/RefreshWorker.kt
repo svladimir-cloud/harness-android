@@ -21,6 +21,7 @@ class RefreshWorker(context: Context, params: WorkerParameters) : CoroutineWorke
     override suspend fun doWork(): Result {
         if (!Prefs.configured(applicationContext)) return Result.success()
         return try {
+            if (ru.harness.dela.Outbox.all(applicationContext).isNotEmpty()) ru.harness.dela.SyncWorker.kick(applicationContext)
             Api(applicationContext).nowRaw()
             NowWidget().updateAll(applicationContext)
             Usage.flush(applicationContext)
@@ -40,9 +41,22 @@ class RefreshWorker(context: Context, params: WorkerParameters) : CoroutineWorke
             WorkManager.getInstance(context).enqueueUniquePeriodicWork("now-refresh", ExistingPeriodicWorkPolicy.KEEP, req)
         }
 
+        // Только перерисовать виджет из кэша (без сети).
+        fun refreshWidget(context: Context) {
+            val req = OneTimeWorkRequestBuilder<WidgetRedrawWorker>().build()
+            WorkManager.getInstance(context).enqueueUniqueWork("widget-redraw", ExistingWorkPolicy.REPLACE, req)
+        }
+
         fun refreshNow(context: Context) {
             val req = OneTimeWorkRequestBuilder<RefreshWorker>().setConstraints(online).build()
             WorkManager.getInstance(context).enqueueUniqueWork("now-refresh-once", ExistingWorkPolicy.REPLACE, req)
         }
+    }
+}
+
+class WidgetRedrawWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
+    override suspend fun doWork(): Result {
+        NowWidget().updateAll(applicationContext)
+        return Result.success()
     }
 }

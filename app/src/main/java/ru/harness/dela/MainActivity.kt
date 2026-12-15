@@ -78,6 +78,7 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import org.json.JSONArray
+import org.json.JSONObject
 import ru.harness.dela.widget.RefreshWorker
 import java.text.SimpleDateFormat
 import java.time.LocalDate
@@ -177,17 +178,24 @@ fun NowScreen(resumeTick: Int, snackbar: SnackbarHostState) {
     var error by remember { mutableStateOf<String?>(null) }
     var labels by remember { mutableStateOf(sphereLabels(api)) }
 
+    var pending by remember { mutableStateOf(Outbox.pendingCaptures(context)) }
+
     fun reload() {
+        pending = Outbox.pendingCaptures(context)
+        if (Outbox.all(context).isNotEmpty()) SyncWorker.kick(context)
         scope.launch {
             loading = true
             val started = System.currentTimeMillis()
             try {
                 data = api.now()
+                pending = Outbox.pendingCaptures(context)
                 error = null
                 Usage.log(context, "now.loaded", "ms" to (System.currentTimeMillis() - started))
                 if (labels.isEmpty()) labels = runCatching { api.spheres(); sphereLabels(api) }.getOrDefault(emptyList())
             } catch (e: Exception) {
-                error = e.message ?: "Нет связи с сервером"
+                // Без сети — последний сохранённый список (с правками из очереди).
+                Prefs.cachedNow(context)?.let { c -> runCatching { NowData.parse(c) }.getOrNull()?.let { data = it } }
+                error = if (Outbox.isOffline(e)) "Нет сети — показан сохранённый список, записи отправлю позже" else (e.message ?: "Не получилось обновить")
             } finally {
                 loading = false
             }
@@ -200,25 +208,50 @@ fun NowScreen(resumeTick: Int, snackbar: SnackbarHostState) {
         reload()
     }
 
-    // Действие с делом → обновить экран и виджет.
-    fun act(name: String, block: suspend () -> Task, undo: (suspend () -> Unit)? = null, message: String? = null) {
+    // Действие с делом → сервер; без сети — в очередь и сразу на экран и в виджет.
+    fun act(name: String, t: Task, body: JSONObject, undoBody: JSONObject?, message: String?) {
         scope.launch {
             try {
-                block()
+                api.patchRaw(t.id, body)
                 Usage.log(context, name, "source" to "app")
                 reload()
                 RefreshWorker.refreshNow(context)
                 if (message != null) {
-                    val r = snackbar.showSnackbar(message, actionLabel = if (undo != null) "Отменить" else null, duration = SnackbarDuration.Short)
-                    if (r == SnackbarResult.ActionPerformed && undo != null) {
-                        undo()
+                    val r = snackbar.showSnackbar(message, actionLabel = if (undoBody != null) "Отменить" else null, duration = SnackbarDuration.Short)
+                    if (r == SnackbarResult.ActionPerformed && undoBody != null) {
+                        try {
+                            api.patchRaw(t.id, undoBody)
+                        } catch (e: Exception) {
+                            if (Outbox.isOffline(e)) Outbox.addPatch(context, t.id, undoBody) else throw e
+                        }
                         Usage.log(context, "$name.undo")
                         reload()
                         RefreshWorker.refreshNow(context)
                     }
                 }
             } catch (e: Exception) {
-                snackbar.showSnackbar(e.message ?: "Не получилось")
+                if (!Outbox.isOffline(e)) {
+                    snackbar.showSnackbar(e.message ?: "Не получилось")
+                    return@launch
+                }
+                val before = Prefs.cachedNow(context)
+                val opId = Outbox.addPatch(context, t.id, body)
+                before?.let { c ->
+                    val edited = LocalEdit.apply(c, t.id, body)
+                    Prefs.cacheNow(context, edited)
+                    data = NowData.parse(edited)
+                }
+                RefreshWorker.refreshWidget(context)
+                Usage.log(context, name, "source" to "app", "queued" to true)
+                val r = snackbar.showSnackbar("${message ?: "Сохранено"} · отправлю, когда появится сеть", actionLabel = "Отменить", duration = SnackbarDuration.Short)
+                if (r == SnackbarResult.ActionPerformed) {
+                    if (Outbox.remove(context, opId) && before != null) {
+                        Prefs.cacheNow(context, before)
+                        data = NowData.parse(before)
+                        RefreshWorker.refreshWidget(context)
+                    } else if (undoBody != null) Outbox.addPatch(context, t.id, undoBody)
+                    Usage.log(context, "$name.undo")
+                }
             }
         }
     }
@@ -228,16 +261,18 @@ fun NowScreen(resumeTick: Int, snackbar: SnackbarHostState) {
         loading = loading,
         error = error,
         labels = labels,
+        pending = pending,
         capture = { InlineCapture(onDone = { reload() }, snackbar = snackbar) },
         actions = NowActions(
             onRefresh = { reload(); Usage.log(context, "now.refresh") },
             onSomedayToggle = { open -> Usage.log(context, "now.someday_toggle", "open" to open) },
-            onDone = { t -> act("task.done", { api.setStatus(t.id, "done") }, undo = { api.setStatus(t.id, "open") }, message = "Готово: ${t.title}") },
+            onDone = { t -> act("task.done", t, JSONObject().put("status", "done"), JSONObject().put("status", "open"), "Готово: ${t.title}") },
             onMove = { t, group, to, due ->
-                act("task.move", { api.setDue(t.id, due).also { Usage.log(context, "task.move_to", "to" to to, "group" to group) } }, message = "Перенесено: ${due?.let { ruDate(it) } ?: "без срока"}")
+                Usage.log(context, "task.move_to", "to" to to, "group" to group)
+                act("task.move", t, JSONObject().put("due", due ?: JSONObject.NULL).put("time", JSONObject.NULL), null, "Перенесено: ${due?.let { ruDate(it) } ?: "без срока"}")
             },
-            onSphere = { t, label -> act("task.sphere_fix", { api.setSphere(t.id, label) }) },
-            onDelete = { t -> act("task.delete", { api.setStatus(t.id, "deleted") }, undo = { api.setStatus(t.id, "open") }, message = "Удалено: ${t.title}") }
+            onSphere = { t, label -> act("task.sphere_fix", t, JSONObject().put("sphere", label), null, null) },
+            onDelete = { t -> act("task.delete", t, JSONObject().put("status", "deleted"), JSONObject().put("status", "open"), "Удалено: ${t.title}") }
         )
     )
 }
@@ -261,6 +296,7 @@ fun NowContent(
     labels: List<String>,
     capture: @Composable () -> Unit,
     actions: NowActions,
+    pending: List<String> = emptyList(),
     initialShowSomeday: Boolean = false,
     initialExpanded: Int? = null
 ) {
@@ -280,6 +316,18 @@ fun NowContent(
                 else IconButton(onClick = actions.onRefresh) { Icon(Icons.Filled.Refresh, "Обновить") }
             }
             error?.let { Text("⚠ $it", color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) }
+        }
+        if (pending.isNotEmpty()) {
+            item(key = "h-pending") {
+                Text(
+                    "⏳ ЖДУТ ОТПРАВКИ  ${pending.size}",
+                    style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.secondary,
+                    modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 4.dp)
+                )
+            }
+            items(pending.size, key = { "p-$it" }) { i ->
+                Text(pending[i], style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.secondary, modifier = Modifier.padding(start = 52.dp, end = 16.dp, top = 6.dp, bottom = 6.dp))
+            }
         }
         if (data != null) {
             if (data.events.isNotEmpty()) item { EventsStrip(data.events) }
@@ -335,9 +383,12 @@ fun InlineCapture(onDone: () -> Unit, snackbar: SnackbarHostState) {
         if (t.isEmpty() || busy) return
         busy = true
         val started = System.currentTimeMillis()
+        // Ключ и время записи — до первой попытки: без сети запись уйдёт позже с ними же.
+        val key = Outbox.newKey()
+        val writtenAt = java.time.Instant.now().toString()
         scope.launch {
             try {
-                val r = Api(context).capture(t, clarify)
+                val r = Api(context).capture(t, clarify, key = key, writtenAt = writtenAt)
                 Usage.log(context, "capture.sent", "source" to "app", "kind" to r.kind, "ms" to (System.currentTimeMillis() - started), "fallback" to r.fallback, "clarified" to (clarify != null))
                 text = ""
                 if (r.kind == "unclear") {
@@ -351,8 +402,18 @@ fun InlineCapture(onDone: () -> Unit, snackbar: SnackbarHostState) {
                     snackbar.showSnackbar(r.summary + if (r.fallback) " (не разобрано — поправьте сферу)" else "")
                 }
             } catch (e: Exception) {
-                Usage.log(context, "capture.error", "source" to "app")
-                snackbar.showSnackbar(e.message ?: "Не удалось отправить")
+                if (Outbox.isOffline(e)) {
+                    Outbox.addCapture(context, clarify?.let { "$it\nУточнение: $t" } ?: t, key, writtenAt)
+                    Usage.log(context, "capture.queued", "source" to "app")
+                    text = ""
+                    question = null
+                    clarify = null
+                    onDone()
+                    snackbar.showSnackbar("⏳ Сохранено на телефоне — отправлю, когда появится сеть")
+                } else {
+                    Usage.log(context, "capture.error", "source" to "app")
+                    snackbar.showSnackbar(e.message ?: "Не удалось отправить")
+                }
             } finally {
                 busy = false
             }
@@ -505,7 +566,10 @@ fun IdeasScreen(resumeTick: Int, snackbar: SnackbarHostState) {
                 list = api.ideas()
                 error = null
             } catch (e: Exception) {
-                error = e.message
+                if (Outbox.isOffline(e)) {
+                    list = api.cachedIdeas()
+                    error = "Нет сети — показан сохранённый список"
+                } else error = e.message
             }
         }
     }
@@ -692,7 +756,11 @@ fun FeedbackDialog(screen: String, snackbar: SnackbarHostState, onClose: () -> U
                         Usage.log(context, "feedback.sent", "screen" to screen)
                         snackbar.showSnackbar("Спасибо, учту")
                     } catch (e: Exception) {
-                        snackbar.showSnackbar(e.message ?: "Не отправилось")
+                        if (Outbox.isOffline(e)) {
+                            Outbox.addFeedback(context, t, screen)
+                            Usage.log(context, "feedback.queued", "screen" to screen)
+                            snackbar.showSnackbar("Сохранил — отправлю, когда появится сеть")
+                        } else snackbar.showSnackbar(e.message ?: "Не отправилось")
                     }
                 }
             }) { Text("Отправить") }

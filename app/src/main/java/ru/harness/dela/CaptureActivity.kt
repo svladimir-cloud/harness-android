@@ -79,9 +79,11 @@ fun CaptureCard(initial: String, source: String, onClose: () -> Unit, initialQue
         busy = true
         error = null
         val started = System.currentTimeMillis()
+        val key = Outbox.newKey()
+        val writtenAt = java.time.Instant.now().toString()
         scope.launch {
             try {
-                val r = Api(context).capture(t, clarify)
+                val r = Api(context).capture(t, clarify, key = key, writtenAt = writtenAt)
                 Usage.log(context, "capture.sent", "source" to source, "kind" to r.kind, "ms" to (System.currentTimeMillis() - started), "fallback" to r.fallback, "clarified" to (clarify != null))
                 if (r.kind == "unclear") {
                     question = r.question
@@ -94,8 +96,18 @@ fun CaptureCard(initial: String, source: String, onClose: () -> Unit, initialQue
                     onClose()
                 }
             } catch (e: Exception) {
-                Usage.log(context, "capture.error", "source" to source)
-                error = e.message ?: "Не удалось отправить"
+                if (Outbox.isOffline(e)) {
+                    // Без сети — запись на телефоне, уйдёт сама. Окно можно закрывать.
+                    Outbox.addCapture(context, clarify?.let { "$it\nУточнение: $t" } ?: t, key, writtenAt)
+                    Usage.log(context, "capture.queued", "source" to source)
+                    result = "⏳ Сохранено на телефоне — отправлю, когда появится сеть"
+                    RefreshWorker.refreshWidget(context)
+                    delay(1400)
+                    onClose()
+                } else {
+                    Usage.log(context, "capture.error", "source" to source)
+                    error = e.message ?: "Не удалось отправить"
+                }
             } finally {
                 busy = false
             }
