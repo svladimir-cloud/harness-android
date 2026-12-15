@@ -17,7 +17,7 @@ import javax.net.ssl.SSLSocketFactory
 // (SNI). HttpsURLConnection на Android (OkHttp внутри) при адресе-IP сам
 // переписывает имя в TLS — и сервер отвечает сертификатом SSH («Trust anchor
 // for certification path not found»). Здесь соединение открывается к IP, а TLS —
-// с именем «dela», как в проверке `openssl s_client -servername dela`.
+// с именем «dela.harness», как в проверке `openssl s_client -servername dela.harness`.
 object MtlsHttp {
 
     class Response(val code: Int, val body: String)
@@ -34,10 +34,10 @@ object MtlsHttp {
             plain.close()
             throw ApiException("Нет связи с сервером ($host:$port)")
         }
-        // Имя «dela» передаётся в TLS вместо IP: по нему stunnel выбирает приложение.
-        val ssl = factory.createSocket(plain, Tls.SERVER_NAME, port, true) as SSLSocket
+        // Имя «dela.harness» передаётся в TLS вместо IP: по нему stunnel выбирает приложение.
+        val ssl = factory.createSocket(plain, Tls.SNI_NAME, port, true) as SSLSocket
         try {
-            ssl.sslParameters = ssl.sslParameters.apply { serverNames = listOf(SNIHostName(Tls.SERVER_NAME)) }
+            ssl.sslParameters = ssl.sslParameters.apply { serverNames = listOf(SNIHostName(Tls.SNI_NAME)) }
             try {
                 ssl.startHandshake()
             } catch (e: SSLHandshakeException) {
@@ -64,7 +64,7 @@ object MtlsHttp {
     private fun handshakeMessage(e: SSLHandshakeException): String {
         val all = generateSequence<Throwable>(e) { it.cause }.joinToString(" ") { it.message.orEmpty() }
         return when {
-            "Trust anchor" in all || "certification path" in all -> "Сервер ответил чужим сертификатом: проверьте адрес и что на сервере включена секция «dela» в stunnel"
+            "Trust anchor" in all || "certification path" in all -> "Сервер ответил чужим сертификатом: проверьте адрес и что в stunnel стоит sni = ssh:${Tls.SNI_NAME}"
             "certificate required" in all || "CERTIFICATE_REQUIRED" in all || "bad certificate" in all ->
                 "Сервер не принял сертификат телефона: загрузите phone.p12 заново"
             else -> "Ошибка TLS: ${e.message}"
