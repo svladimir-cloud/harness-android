@@ -28,7 +28,14 @@
 
 # Подводные камни
 
-- `HttpURLConnection` не умеет PATCH: POST с `X-HTTP-Method-Override: PATCH`.
+- Вход к серверу — mTLS по IP через stunnel на 443, приложение выбирается по SNI. Поэтому
+  запросы идут через свой HTTP поверх TLS (`MtlsHttp.kt`), а не HttpsURLConnection: тот при
+  адресе-IP переписывает SNI. Имя в SNI — с точкой (`dela.harness`): Conscrypt не отправляет
+  SNI без точки. На JVM оба случая работают — проверять только на телефоне.
+- Домашний Wi‑Fi владельца идёт через Xray (sniffing): он подменяет адрес на имя из SNI. Для
+  `dela.harness` подмена выключена (`domainsExcluded`). Меняя имя — поменять и там.
+- Для запросов без mTLS (http://, без сертификата) остаётся HttpURLConnection: PATCH — POST с
+  `X-HTTP-Method-Override: PATCH`.
 - Виджет (Glance) в другом процессе: только кэш `Prefs.cachedNow` и `updateAll`; по
   расписанию — не чаще 15 минут.
 - В Robolectric нет Keystore: `Prefs` (EncryptedSharedPreferences) в тестах не трогать.
