@@ -6,7 +6,6 @@ import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import java.net.HttpURLConnection
-import javax.net.ssl.HttpsURLConnection
 import java.net.URL
 
 // Модели — ровно то, что отдаёт infra/tasks-api/api.mjs.
@@ -76,12 +75,19 @@ class Api(private val context: Context) {
         val base = Prefs.serverUrl(context)
         val token = Prefs.token(context)
         if (base.isBlank() || token.isBlank()) throw ApiException("Не настроен сервер: откройте «Настройки»")
+        // Свой сервер по mTLS (Tls.kt): свой HTTP поверх TLS с именем «dela» (MtlsHttp.kt).
+        val factory = if (base.startsWith("https://", ignoreCase = true)) Tls.socketFactory(context) else null
+        if (factory != null) {
+            val r = MtlsHttp.request(
+                base, factory, method, "/api/app$path",
+                mapOf("Authorization" to "Bearer $token", "Accept" to "application/json"),
+                body?.toString()?.toByteArray(Charsets.UTF_8)
+            )
+            val json = runCatching { if (r.body.isBlank()) JSONObject() else JSONObject(r.body) }.getOrElse { JSONObject() }
+            if (r.code !in 200..299) throw ApiException(json.optString("error", "Сервер ответил ${r.code}"), r.code)
+            return json
+        }
         val conn = (URL("$base/api/app$path").openConnection() as HttpURLConnection).apply {
-            // Свой сервер по IP: mTLS с сертификатом телефона (Tls.kt).
-            if (this is HttpsURLConnection) Tls.socketFactory(context)?.let {
-                sslSocketFactory = it
-                hostnameVerifier = Tls.hostnameVerifier
-            }
             requestMethod = if (method == "PATCH") "POST" else method
             if (method == "PATCH") setRequestProperty("X-HTTP-Method-Override", "PATCH")
             connectTimeout = 10_000
