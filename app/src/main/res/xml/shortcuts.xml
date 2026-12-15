@@ -10,4 +10,16 @@
             android:targetClass="ru.harness.dela.CaptureActivity"
             android:targetPackage="ru.harness.dela" />
     </shortcut>
+    <shortcut
+        android:enabled="true"
+        android:icon="@drawable/ic_add"
+        android:shortcutId="idea"
+        android:shortcutShortLabel="@string/shortcut_idea">
+        <intent
+            android:action="ru.harness.dela.CAPTURE"
+            android:targetClass="ru.harness.dela.CaptureActivity"
+            android:targetPackage="ru.harness.dela">
+            <extra android:name="as" android:value="idea" />
+        </intent>
+    </shortcut>
 </shortcuts>

@@ -9,6 +9,7 @@ class DelaApp : Application() {
         // Виджет обновляется сам раз в 15 минут (минимум WorkManager) и сразу
         // после каждого действия в приложении.
         RefreshWorker.schedule(this)
+        if (Outbox.all(this).isNotEmpty()) SyncWorker.kick(this)
         Usage.log(this, "app.start")
     }
 }

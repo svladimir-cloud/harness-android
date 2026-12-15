@@ -86,6 +86,16 @@ class ScreenshotTest {
     }
 
     @Test
+    fun now_offline_pending() = shot("04b-now-offline-pending") {
+        frame(0) {
+            NowContent(
+                busyDay(), false, "Нет сети — показан сохранённый список, записи отправлю позже", labels, noCapture, NowActions(),
+                pending = listOf("позвонить в сервис насчёт стиралки", "идея: опрос учеников про формат кружка")
+            )
+        }
+    }
+
+    @Test
     fun ideas() = shot("05-ideas") {
         val list = listOf(
             Idea(1, "Задача про маятник с подвижной точкой подвеса", "Преподавание", "олимпиада", "Преподавание · олимпиада"),
@@ -99,6 +109,25 @@ class ScreenshotTest {
     @Test
     fun capture_dialog() = shot("06-capture") {
         Box(Modifier.fillMaxSize()) { CaptureCard(initial = "руководитель: переделать графики к пятнице", source = "widget", onClose = {}) }
+    }
+
+    @Test
+    fun capture_with_options() = shot("06b-capture-options") {
+        Box(Modifier.fillMaxSize()) {
+            CaptureCard(
+                initial = "кружок по 3D-печати для 7 класса", source = "widget", onClose = {},
+                initialChoice = CaptureChoice(idea = true, sphere = "Преподавание"), labels = labels
+            )
+        }
+    }
+
+    @Test
+    fun now_typing() = shot("01b-now-typing") {
+        frame(0) {
+            NowContent(busyDay(), false, null, labels, {
+                InlineCapture(onDone = {}, snackbar = SnackbarHostState(), labels = labels, initialText = "купить батарейки", initialChoice = CaptureChoice(sphere = "Дом"))
+            }, NowActions())
+        }
     }
 
     @Test

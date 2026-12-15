@@ -143,12 +143,26 @@ class Api(private val context: Context) {
 
     suspend fun setTitle(id: Int, title: String): Task = patch(id, JSONObject().put("title", title))
 
+    suspend fun patchRaw(id: Int, body: JSONObject): Task = patch(id, body)
+
     private suspend fun patch(id: Int, body: JSONObject): Task = withContext(Dispatchers.IO) {
         Task.from(request("PATCH", "/tasks/$id", body).getJSONObject("task"))
     }
 
-    suspend fun capture(text: String, clarify: String? = null, sphere: String? = null): CaptureResult = withContext(Dispatchers.IO) {
+    suspend fun capture(
+        text: String,
+        clarify: String? = null,
+        sphere: String? = null,
+        key: String? = null,
+        writtenAt: String? = null,
+        noQuestions: Boolean = false,
+        asKind: String? = null
+    ): CaptureResult = withContext(Dispatchers.IO) {
         val body = JSONObject().put("text", text)
+        if (asKind != null) body.put("as", asKind)
+        if (key != null) body.put("key", key)
+        if (writtenAt != null) body.put("writtenAt", writtenAt)
+        if (noQuestions) body.put("noQuestions", true)
         if (clarify != null) body.put("clarify", clarify)
         if (sphere != null) body.put("sphere", sphere)
         val o = request("POST", "/capture", body)
@@ -172,11 +186,17 @@ class Api(private val context: Context) {
         )
     }
 
+    // Идеи: с сервера, а без сети — последний сохранённый список.
     suspend fun ideas(): List<Idea> = withContext(Dispatchers.IO) {
-        request("GET", "/ideas").getJSONArray("items").map { i ->
-            Idea(i.getInt("id"), i.optString("text"), i.optString("sphere"), i.optStringOrNull("tag"), i.optString("label"))
-        }
+        val items = request("GET", "/ideas").getJSONArray("items")
+        Prefs.plain(context).edit().putString("ideas", items.toString()).apply()
+        parseIdeas(items)
     }
+
+    fun cachedIdeas(): List<Idea> = runCatching { parseIdeas(JSONArray(Prefs.plain(context).getString("ideas", "[]"))) }.getOrDefault(emptyList())
+
+    private fun parseIdeas(items: JSONArray): List<Idea> =
+        items.map { i -> Idea(i.getInt("id"), i.optString("text"), i.optString("sphere"), i.optStringOrNull("tag"), i.optString("label")) }
 
     suspend fun archiveIdea(id: Int) = withContext(Dispatchers.IO) {
         request("PATCH", "/ideas/$id", JSONObject().put("status", "archived"))

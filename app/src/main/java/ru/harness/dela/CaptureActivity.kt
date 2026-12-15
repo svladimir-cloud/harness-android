@@ -46,10 +46,16 @@ class CaptureActivity : ComponentActivity() {
             else -> "widget"
         }
         val shared = intent?.getStringExtra(Intent.EXTRA_TEXT).orEmpty()
+        // Кнопка «💡 Идея» на виджете открывает окно сразу в режиме идеи.
+        val asIdea = intent?.getStringExtra("as") == "idea"
         Usage.log(this, "capture.open", "source" to source)
         setContent {
             MaterialTheme(colorScheme = delaColors()) {
-                CaptureCard(initial = shared, source = source, onClose = { finish() })
+                CaptureCard(
+                    initial = shared, source = source, onClose = { finish() },
+                    initialChoice = CaptureChoice(idea = asIdea),
+                    labels = sphereLabels(Api(this))
+                )
             }
         }
     }
@@ -61,7 +67,14 @@ class CaptureActivity : ComponentActivity() {
 }
 
 @Composable
-fun CaptureCard(initial: String, source: String, onClose: () -> Unit, initialQuestion: String? = null) {
+fun CaptureCard(
+    initial: String,
+    source: String,
+    onClose: () -> Unit,
+    initialQuestion: String? = null,
+    initialChoice: CaptureChoice = CaptureChoice(),
+    labels: List<String> = emptyList()
+) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val scope = rememberCoroutineScope()
     var text by remember { mutableStateOf(initial) }
@@ -69,6 +82,7 @@ fun CaptureCard(initial: String, source: String, onClose: () -> Unit, initialQue
     var question by remember { mutableStateOf(initialQuestion) }
     var clarify by remember { mutableStateOf<String?>(null) }
     var result by remember { mutableStateOf<String?>(null) }
+    var choice by remember { mutableStateOf(initialChoice) }
     var error by remember { mutableStateOf<String?>(null) }
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { focus.requestFocus() }
@@ -79,10 +93,12 @@ fun CaptureCard(initial: String, source: String, onClose: () -> Unit, initialQue
         busy = true
         error = null
         val started = System.currentTimeMillis()
+        val key = Outbox.newKey()
+        val writtenAt = java.time.Instant.now().toString()
         scope.launch {
             try {
-                val r = Api(context).capture(t, clarify)
-                Usage.log(context, "capture.sent", "source" to source, "kind" to r.kind, "ms" to (System.currentTimeMillis() - started), "fallback" to r.fallback, "clarified" to (clarify != null))
+                val r = Api(context).capture(t, clarify, sphere = choice.sphere, key = key, writtenAt = writtenAt, asKind = choice.asKind)
+                Usage.log(context, "capture.sent", "source" to source, "idea" to choice.idea, "sphere_set" to (choice.sphere != null), "kind" to r.kind, "ms" to (System.currentTimeMillis() - started), "fallback" to r.fallback, "clarified" to (clarify != null))
                 if (r.kind == "unclear") {
                     question = r.question
                     clarify = r.clarify
@@ -94,8 +110,18 @@ fun CaptureCard(initial: String, source: String, onClose: () -> Unit, initialQue
                     onClose()
                 }
             } catch (e: Exception) {
-                Usage.log(context, "capture.error", "source" to source)
-                error = e.message ?: "Не удалось отправить"
+                if (Outbox.isOffline(e)) {
+                    // Без сети — запись на телефоне, уйдёт сама. Окно можно закрывать.
+                    Outbox.addCapture(context, clarify?.let { "$it\nУточнение: $t" } ?: t, key, writtenAt, choice)
+                    Usage.log(context, "capture.queued", "source" to source)
+                    result = "⏳ Сохранено на телефоне — отправлю, когда появится сеть"
+                    RefreshWorker.refreshWidget(context)
+                    delay(1400)
+                    onClose()
+                } else {
+                    Usage.log(context, "capture.error", "source" to source)
+                    error = e.message ?: "Не удалось отправить"
+                }
             } finally {
                 busy = false
             }
@@ -113,12 +139,16 @@ fun CaptureCard(initial: String, source: String, onClose: () -> Unit, initialQue
                 value = text,
                 onValueChange = { text = it },
                 modifier = Modifier.fillMaxWidth().focusRequester(focus),
-                placeholder = { Text(if (question != null) "Ответ" else "Что записать?") },
+                placeholder = { Text(if (question != null) "Ответ" else if (choice.idea) "Идея…" else "Что сделать?") },
                 minLines = 2,
                 maxLines = 6,
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Send),
                 keyboardActions = KeyboardActions(onSend = { send() })
             )
+            if (question == null) {
+                CaptureOptions(choice, labels) { choice = it }
+                CaptureHint(choice)
+            }
             error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
                 TextButton(onClick = onClose) { Text("Закрыть") }

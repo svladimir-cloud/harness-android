@@ -59,7 +59,8 @@ class NowWidget : GlanceAppWidget() {
                 rows += g.items.map { Line.Item(it, g.key) }
             }
         }
-        provideContent { Content(data, rows, Prefs.configured(context)) }
+        val pending = ru.harness.dela.Outbox.pendingCaptures(context).size
+        provideContent { Content(data, rows, Prefs.configured(context), pending) }
     }
 
     sealed class Line {
@@ -68,7 +69,7 @@ class NowWidget : GlanceAppWidget() {
     }
 
     @Composable
-    private fun Content(data: NowData?, rows: List<Line>, configured: Boolean) {
+    private fun Content(data: NowData?, rows: List<Line>, configured: Boolean, pending: Int) {
         val text = ColorProvider(Color(0xFF1B1B1B))
         val muted = ColorProvider(Color(0xFF6B6B6B))
         Column(
@@ -76,7 +77,7 @@ class NowWidget : GlanceAppWidget() {
         ) {
             Row(modifier = GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    text = if (data != null) "Сейчас · ${rows.count { it is Line.Item }}" else "Дела",
+                    text = (if (data != null) "Сейчас · ${rows.count { it is Line.Item }}" else "Дела") + if (pending > 0) "  ⏳$pending" else "",
                     style = TextStyle(color = text, fontSize = 16.sp, fontWeight = FontWeight.Bold),
                     modifier = GlanceModifier.defaultWeight().clickable(actionStartActivity<MainActivity>())
                 )
