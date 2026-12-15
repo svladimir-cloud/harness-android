@@ -39,7 +39,9 @@ fun CaptureOptions(choice: CaptureChoice, labels: List<String>, onChange: (Captu
         )
         Spacer(Modifier.width(2.dp))
         FilterChip(selected = choice.sphere == null, onClick = { onChange(choice.copy(sphere = null)) }, label = { Text("Авто") })
-        for (l in labels) {
+        // Выбранная сфера — сразу после «Авто», чтобы её было видно без прокрутки.
+        val ordered = choice.sphere?.let { sel -> listOf(sel) + labels.filter { it != sel } } ?: labels
+        for (l in ordered) {
             FilterChip(
                 selected = choice.sphere == l,
                 onClick = { onChange(choice.copy(sphere = if (choice.sphere == l) null else l)) },
