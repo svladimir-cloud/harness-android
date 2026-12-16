@@ -1,8 +1,8 @@
-# claude/cool-cannon-jiuezk @ 2d0d930
+# claude/cool-cannon-jiuezk @ f4d58f0
 
-- время: 2026-12-16T04:49:37Z
+- время: 2026-12-16T04:52:26Z
 - сборка: success
-- запуск: https://github.com/svladimir-cloud/harness-android/actions/runs/49721030189
+- запуск: https://github.com/svladimir-cloud/harness-android/actions/runs/49721356357
 
 ## Ошибки
 ```
@@ -19,9 +19,9 @@
 > Task :app:recordRoborazziDebug
 > Task :app:compileReleaseJavaWithJavac NO-SOURCE
 > Task :app:dexBuilderRelease
+> Task :app:optimizeReleaseResources
 > Task :app:mergeReleaseGlobalSynthetics
 > Task :app:generateReleaseLintVitalReportModel
-> Task :app:optimizeReleaseResources
 > Task :app:processReleaseJavaRes
 > Task :app:collectReleaseDependencies
 > Task :app:sdkReleaseDependencyData
@@ -37,7 +37,7 @@
 > Task :app:packageRelease
 > Task :app:createReleaseApkListingFileRedirect
 > Task :app:assembleRelease
-gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/gradle-1797396453193.json
+gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/gradle-1797396606271.json
 
 [Incubating] Problems report is available at: file:///home/runner/work/harness-android/harness-android/build/reports/problems/problems-report.html
 
@@ -47,6 +47,6 @@ You can use '--warning-mode all' to show the individual deprecation warnings and
 
 For more on this, please refer to https://docs.gradle.org/8.14.3/userguide/command_line_interface.html#sec:command_line_warnings in the Gradle documentation.
 
-BUILD SUCCESSFUL in 2m 5s
+BUILD SUCCESSFUL in 2m 23s
 75 actionable tasks: 75 executed
 ```
