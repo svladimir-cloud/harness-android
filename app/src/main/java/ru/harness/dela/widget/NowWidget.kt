@@ -6,7 +6,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.glance.GlanceId
+import androidx.glance.ColorFilter
 import androidx.glance.GlanceModifier
+import androidx.glance.GlanceTheme
+import androidx.glance.Image
+import androidx.glance.ImageProvider
 import androidx.glance.action.ActionParameters
 import androidx.glance.action.actionParametersOf
 import androidx.glance.action.actionStartActivity
@@ -35,107 +39,117 @@ import androidx.glance.layout.width
 import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
-import androidx.glance.unit.ColorProvider
+import androidx.glance.unit.ColorProvider as FixedColor
 import ru.harness.dela.Api
 import ru.harness.dela.CaptureActivity
 import ru.harness.dela.MainActivity
 import ru.harness.dela.NowData
 import ru.harness.dela.Prefs
+import ru.harness.dela.R
 import ru.harness.dela.SphereColors
 import ru.harness.dela.Task
 import ru.harness.dela.Usage
 
-// Виджет «Сейчас»: от жены, просроченное, сегодня. Ввод — кнопкой «+».
+// Виджет «Сейчас»: от жены, просроченное, сегодня — карточками. Кольцо — «сделано»
+// (цвет сферы), справа сверху — «Записать».
 class NowWidget : GlanceAppWidget() {
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         Api(context).cachedSpheres()
         val data = Prefs.cachedNow(context)?.let { runCatching { NowData.parse(it) }.getOrNull() }
-        val rows = mutableListOf<Line>()
-        if (data != null) {
-            for (g in data.groups.filter { it.key in setOf("wife", "overdue", "today") }) {
-                if (g.items.isEmpty()) continue
-                rows += Line.Header(g.title, g.key)
-                rows += g.items.map { Line.Item(it, g.key) }
-            }
-        }
         val pending = ru.harness.dela.Outbox.pendingCaptures(context).size
-        provideContent { Content(data, rows, Prefs.configured(context), pending) }
+        val configured = Prefs.configured(context)
+        provideContent { DelaGlanceTheme { NowWidgetContent(data, configured, pending) } }
     }
+}
 
-    sealed class Line {
-        data class Header(val title: String, val key: String) : Line()
-        data class Item(val task: Task, val group: String) : Line()
+private val urgentKeys = setOf("wife", "overdue", "today")
+
+@Composable
+fun NowWidgetContent(data: NowData?, configured: Boolean, pending: Int) {
+    val c = GlanceTheme.colors
+    val items = data?.groups?.filter { it.key in urgentKeys }?.flatMap { g -> g.items.map { g.key to it } } ?: emptyList()
+    val subtitle = listOfNotNull(
+        when {
+            data == null -> "нет данных"
+            items.isEmpty() -> "срочного нет"
+            else -> "срочных: ${items.size}"
+        },
+        data?.doneToday?.takeIf { it > 0 }?.let { "сделано: $it" },
+        pending.takeIf { it > 0 }?.let { "ждут отправки: $it" }
+    ).joinToString(" · ")
+    Column(modifier = GlanceModifier.fillMaxSize().background(c.widgetBackground).cornerRadius(24.dp).padding(12.dp)) {
+        Row(modifier = GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Column(modifier = GlanceModifier.defaultWeight().padding(start = 4.dp).clickable(actionStartActivity<MainActivity>())) {
+                Text("Сейчас", style = TextStyle(color = c.onSurface, fontSize = 18.sp, fontWeight = FontWeight.Bold))
+                Text(subtitle, style = TextStyle(color = c.onSurfaceVariant, fontSize = 12.sp), maxLines = 1)
+            }
+            Box(
+                modifier = GlanceModifier.size(48.dp).cornerRadius(24.dp).clickable(actionRunCallback<RefreshAction>()),
+                contentAlignment = Alignment.Center
+            ) {
+                Image(ImageProvider(R.drawable.ic_refresh), "Обновить", modifier = GlanceModifier.size(22.dp), colorFilter = ColorFilter.tint(c.onSurfaceVariant))
+            }
+            Spacer(GlanceModifier.width(4.dp))
+            Box(
+                modifier = GlanceModifier.size(48.dp).background(c.primary).cornerRadius(16.dp).clickable(actionStartActivity<CaptureActivity>()),
+                contentAlignment = Alignment.Center
+            ) {
+                Image(ImageProvider(R.drawable.ic_edit), "Записать", modifier = GlanceModifier.size(22.dp), colorFilter = ColorFilter.tint(c.onPrimary))
+            }
+        }
+        Spacer(GlanceModifier.height(8.dp))
+        when {
+            !configured -> Text(
+                "Откройте приложение и укажите сервер", style = TextStyle(color = c.onSurfaceVariant, fontSize = 14.sp),
+                modifier = GlanceModifier.padding(4.dp).clickable(actionStartActivity<MainActivity>())
+            )
+            items.isEmpty() -> Column(
+                modifier = GlanceModifier.fillMaxWidth().background(c.surface).cornerRadius(20.dp).padding(16.dp)
+            ) {
+                Text(if (data == null) "Нажмите «обновить»" else "На сегодня всё", style = TextStyle(color = c.onSurface, fontSize = 16.sp, fontWeight = FontWeight.Bold))
+                Text(
+                    if (data == null) "Список ещё не загружен" else "Новое — кнопкой с карандашом",
+                    style = TextStyle(color = c.onSurfaceVariant, fontSize = 13.sp)
+                )
+            }
+            else -> LazyColumn {
+                items(items) { (key, t) -> WidgetTask(t, key) }
+            }
+        }
     }
+}
 
-    @Composable
-    private fun Content(data: NowData?, rows: List<Line>, configured: Boolean, pending: Int) {
-        val text = ColorProvider(Color(0xFF1B1B1B))
-        val muted = ColorProvider(Color(0xFF6B6B6B))
-        Column(
-            modifier = GlanceModifier.fillMaxSize().background(Color(0xFFF7F5F0)).cornerRadius(20.dp).padding(12.dp)
+@Composable
+private fun WidgetTask(t: Task, group: String) {
+    val c = GlanceTheme.colors
+    val meta = when (group) {
+        "wife" -> "От жены"
+        "overdue" -> "Просрочено · ${t.label}"
+        else -> t.label
+    }
+    Column {
+        Row(
+            modifier = GlanceModifier.fillMaxWidth().background(c.surface).cornerRadius(16.dp).padding(end = 12.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Row(modifier = GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    text = (if (data != null) "Сейчас · ${rows.count { it is Line.Item }}" else "Дела") + if (pending > 0) "  ⏳$pending" else "",
-                    style = TextStyle(color = text, fontSize = 16.sp, fontWeight = FontWeight.Bold),
-                    modifier = GlanceModifier.defaultWeight().clickable(actionStartActivity<MainActivity>())
+            // Палец, а не стилус: зона нажатия 48 dp вокруг кольца.
+            Box(
+                modifier = GlanceModifier.size(48.dp).clickable(actionRunCallback<DoneAction>(actionParametersOf(DoneAction.taskId to t.id))),
+                contentAlignment = Alignment.Center
+            ) {
+                Image(
+                    ImageProvider(R.drawable.ic_ring), "Сделано", modifier = GlanceModifier.size(22.dp),
+                    colorFilter = ColorFilter.tint(FixedColor(Color(SphereColors.argb(t.sphere, t.sub))))
                 )
-                Text(
-                    text = "⟳",
-                    style = TextStyle(color = muted, fontSize = 18.sp),
-                    modifier = GlanceModifier.padding(horizontal = 10.dp).clickable(actionRunCallback<RefreshAction>())
-                )
-                Box(
-                    modifier = GlanceModifier.size(36.dp).background(Color(0xFF1F6F5C)).cornerRadius(18.dp)
-                        .clickable(actionStartActivity<CaptureActivity>()),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text("+", style = TextStyle(color = ColorProvider(Color.White), fontSize = 22.sp, fontWeight = FontWeight.Bold))
-                }
             }
-            Spacer(GlanceModifier.height(6.dp))
-            when {
-                !configured -> Text("Откройте приложение и укажите сервер", style = TextStyle(color = muted, fontSize = 13.sp),
-                    modifier = GlanceModifier.clickable(actionStartActivity<MainActivity>()))
-                rows.isEmpty() -> Text(
-                    if (data == null) "Нет данных — нажмите ⟳" else "На сегодня всё ✓" + if (data.doneToday > 0) " Сделано: ${data.doneToday}" else "",
-                    style = TextStyle(color = muted, fontSize = 13.sp)
-                )
-                else -> LazyColumn {
-                    items(rows) { row ->
-                        when (row) {
-                            is Line.Header -> Text(
-                                row.title.uppercase(),
-                                style = TextStyle(color = if (row.key == "overdue") ColorProvider(Color(0xFFB3261E)) else muted, fontSize = 11.sp, fontWeight = FontWeight.Bold),
-                                modifier = GlanceModifier.padding(top = 6.dp, bottom = 2.dp)
-                            )
-                            is Line.Item -> TaskRow(row.task, text, muted)
-                        }
-                    }
-                }
+            Column(modifier = GlanceModifier.defaultWeight().padding(vertical = 8.dp).clickable(actionStartActivity<MainActivity>())) {
+                Text(t.title, style = TextStyle(color = c.onSurface, fontSize = 14.sp), maxLines = 2)
+                Text(meta, style = TextStyle(color = if (group == "overdue") c.error else c.onSurfaceVariant, fontSize = 12.sp), maxLines = 1)
             }
+            t.time?.let { Text(it, style = TextStyle(color = c.primary, fontSize = 13.sp, fontWeight = FontWeight.Bold)) }
         }
-    }
-
-    @Composable
-    private fun TaskRow(t: Task, text: ColorProvider, muted: ColorProvider) {
-        Row(modifier = GlanceModifier.fillMaxWidth().padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                "○",
-                style = TextStyle(color = muted, fontSize = 20.sp),
-                // Палец, а не стилус: зона нажатия шире самого кружка.
-                modifier = GlanceModifier.padding(start = 2.dp, end = 10.dp, top = 4.dp, bottom = 4.dp).clickable(actionRunCallback<DoneAction>(actionParametersOf(DoneAction.taskId to t.id)))
-            )
-            Box(modifier = GlanceModifier.width(4.dp).height(16.dp).background(Color(SphereColors.argb(t.sphere, t.sub))).cornerRadius(2.dp)) {}
-            Spacer(GlanceModifier.width(6.dp))
-            Text(
-                t.title + (t.time?.let { " · $it" } ?: ""),
-                style = TextStyle(color = text, fontSize = 14.sp),
-                maxLines = 2,
-                modifier = GlanceModifier.defaultWeight().clickable(actionStartActivity<MainActivity>())
-            )
-        }
+        Spacer(GlanceModifier.height(4.dp))
     }
 }
 
