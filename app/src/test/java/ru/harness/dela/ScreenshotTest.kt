@@ -1,23 +1,42 @@
 package ru.harness.dela
 
 import android.app.Application
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.view.View
+import android.widget.FrameLayout
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.unit.dp
+import androidx.glance.ExperimentalGlanceApi
+import androidx.glance.GlanceId
+import androidx.glance.appwidget.GlanceAppWidget
+import androidx.glance.appwidget.compose
+import androidx.glance.appwidget.provideContent
 import com.github.takahirom.roborazzi.captureRoboImage
+import kotlinx.coroutines.runBlocking
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import ru.harness.dela.widget.DelaGlanceTheme
+import ru.harness.dela.widget.NowWidgetContent
+import ru.harness.dela.widget.QuickWidgetContent
 import java.time.LocalDate
 
-// Скриншоты экранов на тестовых данных — чтобы видеть интерфейс без телефона.
+// Скриншоты экранов и виджетов на тестовых данных — чтобы видеть интерфейс без телефона.
 // Запуск: ./gradlew recordRoborazziDebug → app/build/outputs/roborazzi/*.png.
-// Application — обычный: без WorkManager и статистики из DelaApp.
+// Application — обычный: без WorkManager и статистики из DelaApp. Цвета — своя
+// схема (dynamic = false), кроме снимка «из обоев».
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [34], application = Application::class, qualifiers = "w392dp-h851dp-xhdpi")
@@ -41,107 +60,145 @@ class ScreenshotTest {
                 task(4, "Переделать графики к статье", "Учёба", d(0), "17:00", attachments = 2),
                 task(5, "Подготовить задачи для кружка", "Преподавание", d(0), "19:00", sub = "Кружки")
             )),
-            Group("week", "Неделя", listOf(task(6, "ДЗ 04 по машинному обучению", "Учёба", d(3)))),
-            Group("later", "Позже", emptyList()),
+            Group("week", "Неделя", listOf(
+                task(6, "ДЗ 04 по машинному обучению", "Учёба", d(3)),
+                task(9, "Заказать фильтр для воды", "Дом", d(4)),
+                task(10, "План занятий кружка на январь", "Преподавание", d(5), sub = "Кружки")
+            )),
+            Group("later", "Позже", listOf(task(11, "Подать заявку на конференцию", "Работа", d(12)))),
             Group("someday", "Без срока", listOf(task(7, "Разобрать полку", "Дом"), task(8, "найди статью про маятники", "Личное", notes = "Не разобрано автоматически (нужен агент).")))
         ),
         events = listOf(Event("Урок, 9 класс", System.currentTimeMillis() + 3_600_000, System.currentTimeMillis() + 6_300_000, false, "Преподавание", "Гимназия")),
         doneToday = 3
     )
 
-    private val labels = listOf("Учёба", "Работа", "Преподавание", "Личное", "Дом", "От жены")
+    private fun emptyDay() = NowData(today.toString(), busyDay().groups.map { it.copy(items = emptyList()) }, emptyList(), 5)
 
-    private fun shot(name: String, content: @Composable () -> Unit) {
+    private val ideas = listOf(
+        Idea(1, "Задача про маятник с подвижной точкой подвеса", "Преподавание", "олимпиада", "Преподавание · олимпиада"),
+        Idea(2, "Кружок по Arduino для 7 класса", "Преподавание", null, "Преподавание"),
+        Idea(3, "Термос в подарок", "Личное", "подарки", "Личное · подарки"),
+        Idea(4, "Автоматически собирать отчёт из логов", "Работа", null, "Работа"),
+        Idea(5, "Полка над столом из фанеры", "Дом", null, "Дом")
+    )
+
+    private val labels = listOf("Учёба", "Работа", "Преподавание", "Личное", "Дом", "От жены")
+    private val recent = listOf("Дом", "Учёба", "Работа")
+
+    private fun colors() {
         SphereColors.colorIds = mapOf("Учёба" to "9", "Работа" to "6", "Преподавание" to "2", "Личное" to "3", "Дом" to "5", "От жены" to "4")
+    }
+
+    private fun shot(name: String, dark: Boolean = false, dynamic: Boolean = false, content: @Composable () -> Unit) {
+        colors()
         captureRoboImage("build/outputs/roborazzi/$name.png") {
-            MaterialTheme(colorScheme = delaColors()) { content() }
+            DelaTheme(dark = dark, dynamic = dynamic) { content() }
         }
     }
 
     @Composable
-    private fun frame(tab: Int, content: @Composable () -> Unit) =
-        AppFrame(tab = tab, onTab = {}, onFeedback = {}, snackbar = SnackbarHostState(), content = content)
+    private fun frame(tab: Int = 0, content: @Composable () -> Unit) =
+        AppFrame(tab = tab, onTab = {}, snackbar = SnackbarHostState(), fab = { if (tab != 2) CaptureFab {} }, content = content)
 
-    private val noCapture: @Composable () -> Unit = { InlineCapture(onDone = {}, snackbar = SnackbarHostState()) }
+    @Composable
+    private fun now(data: NowData? = busyDay(), error: String? = null, pending: List<String> = emptyList(), sphere: String? = null, peekId: Int? = null, peek: androidx.compose.ui.unit.Dp = 120.dp) =
+        frame { NowContent(data, false, error, NowActions(), {}, pending, initialSphere = sphere, peekId = peekId, peek = peek) }
 
-    @Test
-    fun now_busy() = shot("01-now-busy") {
-        frame(0) { NowContent(busyDay(), false, null, labels, noCapture, NowActions()) }
-    }
-
-    @Test
-    fun now_expanded_task() = shot("02-now-task-actions") {
-        frame(0) { NowContent(busyDay(), false, null, labels, noCapture, NowActions(), initialShowSomeday = true, initialExpanded = 4) }
-    }
-
-    @Test
-    fun now_empty() = shot("03-now-empty") {
-        val empty = NowData(today.toString(), busyDay().groups.map { it.copy(items = emptyList()) }, emptyList(), 5)
-        frame(0) { NowContent(empty, false, null, labels, noCapture, NowActions()) }
-    }
-
-    @Test
-    fun now_offline() = shot("04-now-offline") {
-        frame(0) { NowContent(busyDay(), false, "Нет связи с сервером", labels, noCapture, NowActions()) }
-    }
-
-    @Test
-    fun now_offline_pending() = shot("04b-now-offline-pending") {
-        frame(0) {
-            NowContent(
-                busyDay(), false, "Нет сети — показан сохранённый список, записи отправлю позже", labels, noCapture, NowActions(),
-                pending = listOf("позвонить в сервис насчёт стиралки", "идея: опрос учеников про формат кружка")
-            )
-        }
-    }
-
-    @Test
-    fun ideas() = shot("05-ideas") {
-        val list = listOf(
-            Idea(1, "Задача про маятник с подвижной точкой подвеса", "Преподавание", "олимпиада", "Преподавание · олимпиада"),
-            Idea(2, "Кружок по Arduino для 7 класса", "Преподавание", null, "Преподавание"),
-            Idea(3, "Термос в подарок", "Личное", "подарки", "Личное · подарки"),
-            Idea(4, "Автоматически собирать отчёт из логов", "Работа", null, "Работа")
-        )
-        frame(1) { IdeasContent(list, "", {}, null, {}) }
-    }
-
-    @Test
-    fun capture_dialog() = shot("06-capture") {
-        Box(Modifier.fillMaxSize()) { CaptureCard(initial = "руководитель: переделать графики к пятнице", source = "widget", onClose = {}) }
-    }
-
-    @Test
-    fun capture_with_options() = shot("06b-capture-options") {
+    @Composable
+    private fun overScrim(back: @Composable () -> Unit, sheet: @Composable () -> Unit) {
         Box(Modifier.fillMaxSize()) {
-            CaptureCard(
-                initial = "кружок по 3D-печати для 7 класса", source = "widget", onClose = {},
-                initialChoice = CaptureChoice(idea = true, sphere = "Преподавание"), labels = labels
-            )
+            back()
+            Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.4f)))
+            sheet()
         }
     }
 
-    @Test
-    fun now_typing() = shot("01b-now-typing") {
-        frame(0) {
-            NowContent(busyDay(), false, null, labels, {
-                InlineCapture(onDone = {}, snackbar = SnackbarHostState(), labels = labels, initialText = "купить батарейки", initialChoice = CaptureChoice(sphere = "Дом"))
-            }, NowActions())
+    @Composable
+    private fun capture(ctl: CaptureController, more: Boolean = false) = overScrim({ now() }) {
+        BottomSheetSurface { CaptureSheetContent(ctl, recent, labels, onSend = {}, initialMore = more) }
+    }
+
+    @Composable
+    private fun settings(cert: Boolean) = frame(2) {
+        if (cert) SettingsContent("https://203.0.113.10", {}, "0123456789abcdef0123456789abcdef", {}, {}, null, true, "", {}, {}, "Файл выбран — введите пароль и нажмите «Сохранить»", "0.1.7", {}, {})
+        else SettingsContent("", {}, "", {}, {}, null, false, "", {}, {}, null, "0.1.7", {}, {})
+    }
+
+    // --- «Сейчас»
+    @Test fun now_busy() = shot("01-now-busy") { now() }
+    @Test fun now_tile_open() = shot("01b-now-tile-open") { now(sphere = "Преподавание") }
+    @Test fun now_swipe() = shot("01c-now-swipe-done") { now(peekId = 2) }
+    @Test fun now_swipe_later() = shot("01d-now-swipe-tomorrow") { now(peekId = 2, peek = (-120).dp) }
+    @Test fun task_sheet() = shot("02-task-sheet") {
+        val t = busyDay().groups[2].items[0]
+        overScrim({ now() }) { BottomSheetSurface { TaskSheetContent(t, "today", recent, labels, {}, { _, _ -> }, {}, {}) } }
+    }
+    @Test fun now_empty() = shot("03-now-empty") { now(emptyDay()) }
+    @Test fun now_offline_pending() = shot("04-now-offline-pending") {
+        now(error = "Нет сети — показан сохранённый список, записи отправлю позже", pending = listOf("позвонить в сервис насчёт стиралки", "идея: опрос учеников про формат кружка"))
+    }
+
+    // --- Идеи
+    @Test fun ideas() = shot("05-ideas") { frame(1) { IdeasContent(ideas, "", {}, null, {}, {}) } }
+    @Test fun ideas_filtered() = shot("05b-ideas-sphere") { frame(1) { IdeasContent(ideas, "", {}, null, {}, {}, initialSphere = "Преподавание") } }
+    @Test fun ideas_empty() = shot("05c-ideas-empty") { frame(1) { IdeasContent(emptyList(), "", {}, null, {}, {}) } }
+
+    // --- Запись
+    @Test fun capture_typed() = shot("06-capture") { capture(CaptureController("купить батарейки и лампочку в коридор", CaptureChoice(sphere = "Дом"))) }
+    @Test fun capture_idea_more() = shot("06b-capture-idea-more") { capture(CaptureController("кружок по 3D-печати для 7 класса", CaptureChoice(idea = true)), more = true) }
+    @Test fun capture_question() = shot("07-capture-question") { capture(CaptureController("", question = "Во сколько встреча?")) }
+    @Test fun capture_done() = shot("07b-capture-done") { capture(CaptureController().apply { result = "Записал: «Купить батарейки» · Дом · сегодня" }) }
+
+    // --- Настройки
+    @Test fun settings_first_run() = shot("08-settings-empty") { settings(false) }
+    @Test fun settings_cert_picked() = shot("09-settings-cert") { settings(true) }
+
+    // --- Тёмная тема и цвет из обоев
+    @Test fun now_dark() = shot("10-now-dark", dark = true) { now(sphere = "Учёба") }
+    @Test fun capture_dark() = shot("11-capture-dark", dark = true) { capture(CaptureController("", CaptureChoice())) }
+    @Test fun ideas_dark() = shot("12-ideas-dark", dark = true) { frame(1) { IdeasContent(ideas, "", {}, null, {}, {}) } }
+    @Test fun settings_dark() = shot("13-settings-dark", dark = true) { settings(true) }
+    @Test fun task_sheet_dark() = shot("14-task-sheet-dark", dark = true) {
+        val t = busyDay().groups[1].items[0]
+        overScrim({ now() }) { BottomSheetSurface { TaskSheetContent(t, "overdue", recent, labels, {}, { _, _ -> }, {}, {}) } }
+    }
+    @Test fun now_wallpaper() = shot("15-now-wallpaper-color", dynamic = true) { now() }
+
+    // --- Виджеты: Glance → RemoteViews → View, как на главном экране телефона.
+    private class TestWidget(val content: @Composable () -> Unit) : GlanceAppWidget() {
+        override suspend fun provideGlance(context: Context, id: GlanceId) {
+            provideContent { content() }
         }
     }
 
-    @Test
-    fun capture_question() = shot("07-capture-question") {
-        Box(Modifier.fillMaxSize()) { CaptureCard(initial = "", source = "widget", onClose = {}, initialQuestion = "Во сколько встреча?") }
+    @OptIn(ExperimentalGlanceApi::class)
+    private fun widgetShot(name: String, widthDp: Int, heightDp: Int, night: Boolean = false, content: @Composable () -> Unit) {
+        colors()
+        if (night) RuntimeEnvironment.setQualifiers("+night")
+        val ctx: Context = RuntimeEnvironment.getApplication()
+        val rv = runBlocking { TestWidget(content).compose(ctx, size = DpSize(widthDp.dp, heightDp.dp)) }
+        val density = ctx.resources.displayMetrics.density
+        val w = (widthDp * density).toInt()
+        val h = (heightDp * density).toInt()
+        val host = FrameLayout(ctx)
+        val view = rv.apply(ctx, host)
+        host.addView(view)
+        // Подложка — как обои рабочего стола.
+        host.setBackgroundColor(if (night) 0xFF20262A.toInt() else 0xFFB9C7D6.toInt())
+        host.setPadding((12 * density).toInt(), (12 * density).toInt(), (12 * density).toInt(), (12 * density).toInt())
+        val spec = { px: Int -> View.MeasureSpec.makeMeasureSpec(px, View.MeasureSpec.EXACTLY) }
+        val pad = (24 * density).toInt()
+        host.measure(spec(w + pad), spec(h + pad))
+        host.layout(0, 0, w + pad, h + pad)
+        host.measure(spec(w + pad), spec(h + pad))
+        host.layout(0, 0, w + pad, h + pad)
+        val bmp = Bitmap.createBitmap(w + pad, h + pad, Bitmap.Config.ARGB_8888)
+        host.draw(Canvas(bmp))
+        bmp.captureRoboImage("build/outputs/roborazzi/$name.png")
     }
 
-    @Test
-    fun settings_first_run() = shot("08-settings-empty") {
-        frame(2) { SettingsContent("", {}, "", {}, {}, null, false, "", {}, {}, null, "0.1.7", {}) }
-    }
-
-    @Test
-    fun settings_cert_picked() = shot("09-settings-cert") {
-        frame(2) { SettingsContent("https://203.0.113.10", {}, "0123456789abcdef0123456789abcdef", {}, {}, null, true, "", {}, {}, "Файл выбран — введите пароль и нажмите «Сохранить»", "0.1.7", {}) }
-    }
+    @Test fun widget_now() = widgetShot("16-widget-now", 320, 260) { DelaGlanceTheme(dynamic = false) { NowWidgetContent(busyDay(), true, 1, lazy = false) } }
+    @Test fun widget_now_empty() = widgetShot("16b-widget-now-empty", 320, 180) { DelaGlanceTheme(dynamic = false) { NowWidgetContent(emptyDay(), true, 0) } }
+    @Test fun widget_now_dark() = widgetShot("16c-widget-now-dark", 320, 260, night = true) { DelaGlanceTheme(dynamic = false) { NowWidgetContent(busyDay(), true, 0, lazy = false) } }
+    @Test fun widget_quick() = widgetShot("17-widget-quick", 200, 72) { DelaGlanceTheme(dynamic = false) { QuickWidgetContent() } }
 }

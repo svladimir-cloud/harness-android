@@ -41,6 +41,15 @@ object Prefs {
     }
     fun cachedAt(context: Context): Long = plain(context).getLong("now_at", 0L)
 
+    // Последние выбранные сферы — первыми в окне записи и в выборе сферы дела.
+    fun recentSpheres(context: Context): List<String> =
+        (plain(context).getString("recent_spheres", "") ?: "").split('\n').filter { it.isNotBlank() }
+
+    fun rememberSphere(context: Context, sphere: String) {
+        val list = (listOf(sphere) + recentSpheres(context).filter { it != sphere }).take(5)
+        plain(context).edit().putString("recent_spheres", list.joinToString("\n")).apply()
+    }
+
     // Постоянный идентификатор устройства для статистики (не связан с аккаунтом).
     fun deviceId(context: Context): String {
         val p = plain(context)
