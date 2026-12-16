@@ -113,12 +113,20 @@ fun AppRoot(resumeTick: Int) {
         runCatching { Api(context).spheres() }
         labels = sphereLabels(Api(context))
     }
+    // После первой настройки сфер ещё нет — подтянуть при смене вкладки.
+    LaunchedEffect(tab) {
+        if (labels.isEmpty()) {
+            runCatching { Api(context).spheres() }
+            labels = sphereLabels(Api(context))
+        }
+    }
 
     AppFrame(
         tab = tab, onTab = { tab = it }, snackbar = snackbar,
         fab = {
             if (tab != 2) CaptureFab {
-                if (tab == 1 && capture.text.isBlank()) capture.choice = capture.choice.copy(idea = true)
+                // Пустая запись берёт вид вкладки: на «Идеях» — идея, на «Сейчас» — дело.
+                if (capture.text.isBlank() && capture.question == null) capture.choice = capture.choice.copy(idea = tab == 1)
                 Usage.log(context, "capture.open", "source" to "app")
                 captureOpen = true
             }
@@ -338,7 +346,11 @@ fun IdeasContent(
 ) {
     var selected by remember { mutableStateOf(initialSphere) }
     val searched = if (query.isBlank()) list else list.filter { it.text.contains(query, ignoreCase = true) || it.label.contains(query, ignoreCase = true) }
-    val shown = if (selected == null) searched else searched.filter { it.sphere == selected }
+    val bySphere = searched.groupBy { it.sphere }
+    val tiles = query.isBlank() && bySphere.size > 1
+    // Фильтр по сфере — только пока видны плитки, которыми его можно снять.
+    val active = selected?.takeIf { tiles && it in bySphere.keys }
+    val shown = if (active == null) searched else searched.filter { it.sphere == active }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 120.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
         item(key = "header") {
             ScreenHeader("Идеи", if (list.isEmpty()) "Архив идей" else "${list.size} в архиве идей", onFeedback) {
@@ -363,13 +375,12 @@ fun IdeasContent(
             }
             return@LazyColumn
         }
-        val bySphere = searched.groupBy { it.sphere }
-        if (query.isBlank() && bySphere.size > 1) {
+        if (tiles) {
             item(key = "h-tiles") { SectionTitle("По сферам", null) }
             tilesInRows(bySphere.keys.toList()) { sphere ->
                 val ideas = bySphere.getValue(sphere)
-                SphereTile(sphere, ideas.size, ideas.first().text, selected == sphere, Modifier.weight(1f)) {
-                    selected = if (selected == sphere) null else sphere
+                SphereTile(sphere, ideas.size, ideas.first().text, active == sphere, Modifier.weight(1f)) {
+                    selected = if (active == sphere) null else sphere
                 }
             }
         }

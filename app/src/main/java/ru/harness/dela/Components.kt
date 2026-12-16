@@ -2,6 +2,8 @@
 
 package ru.harness.dela
 
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -349,7 +351,8 @@ fun BottomSheetSurface(modifier: Modifier = Modifier, content: @Composable Colum
         Surface(
             color = MaterialTheme.colorScheme.surfaceContainerLow,
             shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-            modifier = modifier.fillMaxWidth()
+            // Нажатие внутри листа не должно доходить до затемнения, которое закрывает окно.
+            modifier = modifier.fillMaxWidth().pointerInput(Unit) { detectTapGestures { } }
         ) {
             Column(Modifier.navigationBarsPadding().padding(start = 20.dp, end = 20.dp, bottom = 20.dp)) {
                 Box(Modifier.fillMaxWidth().padding(vertical = 12.dp), contentAlignment = Alignment.Center) {
