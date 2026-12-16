@@ -1,21 +1,21 @@
-# main @ ed92afd
+# main @ 04c981a
 
-- время: 2026-12-15T10:40:13Z
+- время: 2026-12-16T02:50:37Z
 - сборка: success
-- запуск: https://github.com/svladimir-cloud/harness-android/actions/runs/49520651521
+- запуск: https://github.com/svladimir-cloud/harness-android/actions/runs/49704698525
 
 ## Ошибки
 ```
 ```
 ## Хвост
 ```
-> Task :app:writeReleaseAppMetadata
 > Task :app:writeReleaseSigningConfigVersions
+> Task :app:optimizeReleaseResources
 > Task :app:compileDebugKotlin
 > Task :app:compileDebugJavaWithJavac NO-SOURCE
 > Task :app:compileReleaseKotlin
-> Task :app:bundleDebugClassesToCompileJar
 > Task :app:bundleDebugClassesToRuntimeJar
+> Task :app:bundleDebugClassesToCompileJar
 > Task :app:processDebugJavaRes
 > Task :app:compileReleaseJavaWithJavac NO-SOURCE
 > Task :app:compileDebugUnitTestKotlin
@@ -37,7 +37,7 @@
 > Task :app:packageRelease
 > Task :app:createReleaseApkListingFileRedirect
 > Task :app:assembleRelease
-gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/gradle-1797331126740.json
+gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/gradle-1797389348905.json
 
 [Incubating] Problems report is available at: file:///home/runner/work/harness-android/harness-android/build/reports/problems/problems-report.html
 
