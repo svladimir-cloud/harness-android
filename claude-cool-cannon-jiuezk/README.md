@@ -1,16 +1,15 @@
-# claude/cool-cannon-jiuezk @ 6b43c22
+# claude/cool-cannon-jiuezk @ 3546e34
 
-- время: 2026-12-16T03:38:06Z
+- время: 2026-12-16T04:46:14Z
 - сборка: success
-- запуск: https://github.com/svladimir-cloud/harness-android/actions/runs/49711030883
+- запуск: https://github.com/svladimir-cloud/harness-android/actions/runs/49720495922
 
 ## Ошибки
 ```
 ```
 ## Хвост
 ```
-> Task :app:extractProguardFiles
-> Task :app:compileDebugUnitTestKotlin
+> Task :app:extractReleaseVersionControlInfo
 > Task :app:compileDebugUnitTestJavaWithJavac NO-SOURCE
 > Task :app:processDebugUnitTestJavaRes
 > Task :app:compileReleaseKotlin
@@ -19,16 +18,17 @@
 > Task :app:recordRoborazziDebug
 > Task :app:compileReleaseJavaWithJavac NO-SOURCE
 > Task :app:dexBuilderRelease
-> Task :app:optimizeReleaseResources
 > Task :app:mergeReleaseGlobalSynthetics
+> Task :app:extractProguardFiles
 > Task :app:generateReleaseLintVitalReportModel
 > Task :app:processReleaseJavaRes
+> Task :app:mergeReleaseJavaResource
 > Task :app:collectReleaseDependencies
 > Task :app:sdkReleaseDependencyData
 > Task :app:validateSigningRelease
+> Task :app:optimizeReleaseResources
 > Task :app:writeReleaseAppMetadata
 > Task :app:writeReleaseSigningConfigVersions
-> Task :app:mergeReleaseJavaResource
 > Task :app:mergeDexRelease
 > Task :app:compileReleaseArtProfile
 > Task :app:lintVitalAnalyzeRelease
@@ -37,7 +37,7 @@
 > Task :app:packageRelease
 > Task :app:createReleaseApkListingFileRedirect
 > Task :app:assembleRelease
-gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/gradle-1797392150218.json
+gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/gradle-1797396232926.json
 
 [Incubating] Problems report is available at: file:///home/runner/work/harness-android/harness-android/build/reports/problems/problems-report.html
 
@@ -47,6 +47,6 @@ You can use '--warning-mode all' to show the individual deprecation warnings and
 
 For more on this, please refer to https://docs.gradle.org/8.14.3/userguide/command_line_interface.html#sec:command_line_warnings in the Gradle documentation.
 
-BUILD SUCCESSFUL in 2m 18s
+BUILD SUCCESSFUL in 2m 23s
 75 actionable tasks: 75 executed
 ```
