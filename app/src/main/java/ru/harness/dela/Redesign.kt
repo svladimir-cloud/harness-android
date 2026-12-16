@@ -398,8 +398,11 @@ fun NowB(
             item { EmptyNow(data.doneToday) }
             return@LazyColumn
         }
-        val urgent = data.groups.filter { it.key in urgentKeys }.flatMap { g -> g.items.map { g.key to it } }
-        if (urgent.isNotEmpty()) item(key = "urgent") {
+        val allUrgent = data.groups.filter { it.key in urgentKeys }.flatMap { g -> g.items.map { g.key to it } }
+        // Три первых, остальные — по «Ещё N»: плитки сфер видны без прокрутки.
+        if (allUrgent.isNotEmpty()) item(key = "urgent") {
+            var all by remember { mutableStateOf(false) }
+            val urgent = if (all) allUrgent else allUrgent.take(3)
             Surface(color = c.primaryContainer, shape = RoundedCornerShape(28.dp), modifier = Modifier.fillMaxWidth().padding(top = 16.dp)) {
                 Column(Modifier.padding(top = 16.dp, bottom = 8.dp, start = 8.dp, end = 8.dp)) {
                     Text("Сначала это", style = MaterialTheme.typography.titleLargeEmphasized, color = c.onPrimaryContainer, modifier = Modifier.padding(start = 12.dp, bottom = 8.dp))
@@ -410,6 +413,9 @@ fun NowB(
                             onLater = { actions.onMove(t, key, "tomorrow", LocalDate.now().plusDays(1).toString()) }
                         )
                         if (i < urgent.size - 1) Spacer(Modifier.height(2.dp))
+                    }
+                    if (allUrgent.size > 3) TextButton(onClick = { all = !all }, modifier = Modifier.padding(start = 4.dp).heightIn(min = 48.dp)) {
+                        Text(if (all) "Свернуть" else "Ещё ${allUrgent.size - 3}", color = c.onPrimaryContainer)
                     }
                 }
             }
@@ -540,7 +546,7 @@ fun HeroTask(t: Task, group: String, actions: NowActions) {
             }
             Spacer(Modifier.height(8.dp))
             Text(t.title, style = MaterialTheme.typography.headlineSmallEmphasized, color = c.onPrimaryContainer)
-            val meta = taskMeta(t, group)
+            val meta = taskMeta(t, group, showSphere = !(group == "wife" && t.label == "От жены"))
             if (meta.isNotEmpty()) Text(meta, style = MaterialTheme.typography.bodyMedium, color = c.onPrimaryContainer.copy(alpha = 0.8f))
             Spacer(Modifier.height(20.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
