@@ -66,7 +66,8 @@ class NowWidget : GlanceAppWidget() {
 private val urgentKeys = setOf("wife", "overdue", "today")
 
 @Composable
-fun NowWidgetContent(data: NowData?, configured: Boolean, pending: Int) {
+/** [lazy] = false — простой столбец: прокручиваемый список RemoteViews не снять на скриншот в Robolectric. */
+fun NowWidgetContent(data: NowData?, configured: Boolean, pending: Int, lazy: Boolean = true) {
     val c = GlanceTheme.colors
     val items = data?.groups?.filter { it.key in urgentKeys }?.flatMap { g -> g.items.map { g.key to it } } ?: emptyList()
     val subtitle = listOfNotNull(
@@ -76,7 +77,7 @@ fun NowWidgetContent(data: NowData?, configured: Boolean, pending: Int) {
             else -> "срочных: ${items.size}"
         },
         data?.doneToday?.takeIf { it > 0 }?.let { "сделано: $it" },
-        pending.takeIf { it > 0 }?.let { "ждут отправки: $it" }
+        pending.takeIf { it > 0 }?.let { "ждут: $it" }
     ).joinToString(" · ")
     Column(modifier = GlanceModifier.fillMaxSize().background(c.widgetBackground).cornerRadius(24.dp).padding(12.dp)) {
         Row(modifier = GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -113,9 +114,10 @@ fun NowWidgetContent(data: NowData?, configured: Boolean, pending: Int) {
                     style = TextStyle(color = c.onSurfaceVariant, fontSize = 13.sp)
                 )
             }
-            else -> LazyColumn {
+            lazy -> LazyColumn {
                 items(items) { (key, t) -> WidgetTask(t, key) }
             }
+            else -> Column { items.forEach { (key, t) -> WidgetTask(t, key) } }
         }
     }
 }
