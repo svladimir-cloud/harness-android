@@ -200,5 +200,5 @@ class ScreenshotTest {
     @Test fun widget_now() = widgetShot("16-widget-now", 320, 260) { DelaGlanceTheme(dynamic = false) { NowWidgetContent(busyDay(), true, 1, lazy = false) } }
     @Test fun widget_now_empty() = widgetShot("16b-widget-now-empty", 320, 180) { DelaGlanceTheme(dynamic = false) { NowWidgetContent(emptyDay(), true, 0) } }
     @Test fun widget_now_dark() = widgetShot("16c-widget-now-dark", 320, 260, night = true) { DelaGlanceTheme(dynamic = false) { NowWidgetContent(busyDay(), true, 0, lazy = false) } }
-    @Test fun widget_quick() = widgetShot("17-widget-quick", 200, 72) { DelaGlanceTheme(dynamic = false) { QuickWidgetContent() } }
+    @Test fun widget_quick() = widgetShot("17-widget-quick", 360, 64) { DelaGlanceTheme(dynamic = false) { QuickWidgetContent() } }
 }

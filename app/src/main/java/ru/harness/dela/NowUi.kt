@@ -105,8 +105,8 @@ fun NowContent(
             if (urgentAll.isNotEmpty()) item(key = "urgent") {
                 val urgent = if (allUrgentOpen) urgentAll else urgentAll.take(3)
                 Surface(color = c.primaryContainer, shape = RoundedCornerShape(28.dp), modifier = Modifier.fillMaxWidth().padding(top = 16.dp)) {
-                    Column(Modifier.padding(top = 16.dp, bottom = 8.dp, start = 8.dp, end = 8.dp)) {
-                        Text("Сначала это", style = MaterialTheme.typography.titleLargeEmphasized, color = c.onPrimaryContainer, modifier = Modifier.padding(start = 12.dp, bottom = 8.dp))
+                    // Без заголовка: блок и так выделен цветом и стоит первым.
+                    Column(Modifier.padding(top = 8.dp, bottom = 8.dp, start = 8.dp, end = 8.dp)) {
                         urgent.forEachIndexed { i, (key, t) ->
                             NowCard(actions, key, t, i, urgent.size, peekId, peek, outer = 20.dp)
                             if (i < urgent.size - 1) Spacer(Modifier.height(2.dp))

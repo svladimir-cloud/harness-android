@@ -28,15 +28,14 @@ import androidx.glance.layout.fillMaxSize
 import androidx.glance.layout.padding
 import androidx.glance.layout.size
 import androidx.glance.layout.width
-import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
-import androidx.glance.unit.ColorProvider
 import ru.harness.dela.CaptureActivity
 import ru.harness.dela.R
 
-// Маленький виджет «Записать»: две плитки — дело и идея. Открывают окно
-// быстрого ввода с клавиатурой; там же выбор сферы.
+// Виджет «Записать» в виде поля ввода: настоящего поля в виджете Android
+// не бывает, поэтому нажатие открывает окно быстрой записи с клавиатурой.
+// Справа — кнопка «идея».
 class QuickWidget : GlanceAppWidget() {
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         provideContent { DelaGlanceTheme { QuickWidgetContent() } }
@@ -52,28 +51,30 @@ class QuickWidget : GlanceAppWidget() {
 fun QuickWidgetContent() {
     val c = GlanceTheme.colors
     Row(
-        modifier = GlanceModifier.fillMaxSize().background(c.widgetBackground).cornerRadius(24.dp).padding(6.dp),
+        modifier = GlanceModifier.fillMaxSize().background(c.widgetBackground).cornerRadius(28.dp).padding(6.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        QuickTile("Дело", R.drawable.ic_add, c.primary, c.onPrimary, null, GlanceModifier.defaultWeight())
+        Row(
+            modifier = GlanceModifier.defaultWeight().fillMaxHeight().background(c.surface).cornerRadius(24.dp)
+                .padding(horizontal = 16.dp).clickable(actionStartActivity<CaptureActivity>()),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Image(ImageProvider(R.drawable.ic_edit), null, modifier = GlanceModifier.size(20.dp), colorFilter = ColorFilter.tint(c.primary))
+            Spacer(GlanceModifier.width(12.dp))
+            Text("Что записать?", style = TextStyle(color = c.onSurfaceVariant, fontSize = 16.sp), maxLines = 1)
+        }
         Spacer(GlanceModifier.width(6.dp))
-        QuickTile("Идея", R.drawable.ic_lightbulb, c.tertiaryContainer, c.onTertiaryContainer, "idea", GlanceModifier.defaultWeight())
+        Box(
+            modifier = GlanceModifier.size(48.dp).background(c.tertiaryContainer).cornerRadius(24.dp)
+                .clickable(actionStartActivity<CaptureActivity>(actionParametersOf(AS_IDEA))),
+            contentAlignment = Alignment.Center
+        ) {
+            Image(ImageProvider(R.drawable.ic_lightbulb), "Записать идею", modifier = GlanceModifier.size(22.dp), colorFilter = ColorFilter.tint(c.onTertiaryContainer))
+        }
     }
 }
 
-@Composable
-private fun QuickTile(label: String, icon: Int, bg: ColorProvider, fg: ColorProvider, asKind: String?, modifier: GlanceModifier) {
-    val action = if (asKind != null) actionStartActivity<CaptureActivity>(actionParametersOf(QuickWidget.AS to asKind)) else actionStartActivity<CaptureActivity>()
-    Row(
-        modifier = modifier.fillMaxHeight().background(bg).cornerRadius(20.dp).clickable(action),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Image(ImageProvider(icon), null, modifier = GlanceModifier.size(20.dp), colorFilter = ColorFilter.tint(fg))
-        Spacer(GlanceModifier.width(8.dp))
-        Text(label, style = TextStyle(color = fg, fontSize = 16.sp, fontWeight = FontWeight.Bold))
-    }
-}
+private val AS_IDEA = QuickWidget.AS to "idea"
 
 class QuickWidgetReceiver : GlanceAppWidgetReceiver() {
     override val glanceAppWidget: GlanceAppWidget = QuickWidget()
