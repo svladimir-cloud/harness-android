@@ -140,6 +140,7 @@ fun AppRoot(resumeTick: Int) {
         }
     }
 
+    val listen = rememberVoiceInput(capture, "app")
     if (captureOpen) {
         ModalBottomSheet(
             onDismissRequest = { captureOpen = false },
@@ -154,7 +155,7 @@ fun AppRoot(resumeTick: Int) {
                         reloadTick += 1
                         snackbar.showSnackbar(msg)
                     }
-                })
+                }, onMic = listen)
             }
         }
     }

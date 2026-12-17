@@ -5,6 +5,7 @@
     <string name="widget_description">Просроченное, сегодня и от жены</string>
     <string name="shortcut_capture">Записать</string>
     <string name="shortcut_idea">Идея</string>
+    <string name="shortcut_voice">Голосом</string>
     <string name="quick_widget_name">Дела: записать</string>
     <string name="quick_widget_description">Поле быстрой записи дела или идеи</string>
 </resources>
