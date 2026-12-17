@@ -6,7 +6,17 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.animation.core.animate
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
+import androidx.compose.foundation.layout.offset
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.dp
+import kotlin.math.roundToInt
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
@@ -115,9 +125,9 @@ fun CaptureScreen(ctl: CaptureController, recent: List<String>, labels: List<Str
             onClose()
         }
     }
-    // Первое распознавание при голосовом запуске — сразу в отправку; отмена — окно
-    // закрывается (позвали голосом — клавиатура не нужна). Дальше микрофон только
-    // дописывает текст, отправка — кнопкой.
+    // Первое распознавание при голосовом запуске — сразу в отправку. Ничего не
+    // услышано или остановлено — окно остаётся, открывается клавиатура: так зовут и
+    // чтобы напечатать. Дальше микрофон только дописывает текст, отправка — кнопкой.
     var voiceStarted by rememberSaveable { mutableStateOf(false) }
     // После поворота экрана (voiceStarted уже true) — без автоотправки: микрофон дописывает.
     var autoSend by remember { mutableStateOf(voice && !voiceStarted) }
@@ -126,7 +136,7 @@ fun CaptureScreen(ctl: CaptureController, recent: List<String>, labels: List<Str
         autoSend = false
         when {
             auto && spoken != null -> send()
-            auto && ctl.text.isBlank() && ctl.error == null -> onClose()
+            auto -> ctl.focusTick += 1
         }
     }
     if (voice) LaunchedEffect(Unit) {
@@ -139,7 +149,21 @@ fun CaptureScreen(ctl: CaptureController, recent: List<String>, labels: List<Str
         Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.4f))
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClose)
     ) {
-        BottomSheetSurface(Modifier.imePadding()) {
+        // Смахнуть лист вниз — закрыть (как у листов в приложении).
+        val closeAt = with(LocalDensity.current) { 120.dp.toPx() }
+        var drag by remember { mutableFloatStateOf(0f) }
+        BottomSheetSurface(
+            Modifier.imePadding()
+                .offset { IntOffset(0, drag.roundToInt()) }
+                .draggable(
+                    rememberDraggableState { d -> drag = (drag + d).coerceAtLeast(0f) },
+                    Orientation.Vertical,
+                    onDragStopped = { v ->
+                        if (drag > closeAt || v > 2000f) onClose()
+                        else animate(drag, 0f) { x, _ -> drag = x }
+                    }
+                )
+        ) {
             CaptureSheetContent(ctl, recent, labels, onSend = send, autoFocus = !voice, onMic = listen)
         }
     }

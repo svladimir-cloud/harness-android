@@ -39,6 +39,7 @@ import androidx.compose.material3.ToggleButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -46,6 +47,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -74,6 +76,8 @@ class CaptureController(initial: String = "", choice: CaptureChoice = CaptureCho
     var result by mutableStateOf<String?>(null)
     // Идёт распознавание речи: текст в поле обновляется по ходу.
     var listening by mutableStateOf(false)
+    // Увеличить — поле получит фокус и откроется клавиатура (голосом ничего не сказано).
+    var focusTick by mutableIntStateOf(0)
 
     private fun reset() {
         text = ""; question = null; clarify = null; choice = CaptureChoice()
@@ -152,7 +156,14 @@ fun CaptureSheetContent(
     val c = MaterialTheme.colorScheme
     var more by remember { mutableStateOf(initialMore) }
     val focus = remember { FocusRequester() }
+    val keyboard = LocalSoftwareKeyboardController.current
     if (autoFocus) LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
+    LaunchedEffect(ctl.focusTick) {
+        if (ctl.focusTick > 0) {
+            runCatching { focus.requestFocus() }
+            keyboard?.show()
+        }
+    }
 
     ctl.result?.let { r ->
         Row(Modifier.padding(vertical = 24.dp), verticalAlignment = Alignment.CenterVertically) {
