@@ -148,6 +148,7 @@ class ScreenshotTest {
     @Test fun capture_idea_more() = shot("06b-capture-idea-more") { capture(CaptureController("кружок по 3D-печати для 7 класса", CaptureChoice(idea = true)), more = true) }
     @Test fun capture_question() = shot("07-capture-question") { capture(CaptureController("", question = "Во сколько встреча?")) }
     @Test fun capture_voice_sending() = shot("06c-capture-voice-sending") { capture(CaptureController("Купить батарейки и лампочку в коридор").apply { busy = true }) }
+    @Test fun capture_listening() = shot("06e-capture-listening") { capture(CaptureController("Купить батарейки и").apply { listening = true }) }
     @Test fun capture_voice_unavailable() = shot("06d-capture-voice-unavailable") { capture(CaptureController().apply { error = "Распознавание речи на телефоне недоступно — наберите текст" }) }
     @Test fun capture_done() = shot("07b-capture-done") { capture(CaptureController().apply { result = "Записал: «Купить батарейки» · Дом · сегодня" }) }
 

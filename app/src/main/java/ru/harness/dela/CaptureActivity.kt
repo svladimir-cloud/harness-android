@@ -1,6 +1,7 @@
 package ru.harness.dela
 
 import android.content.Intent
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -38,6 +39,9 @@ class CaptureActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        // До setContent: окно, запущенное за экраном блокировки, иначе не рисуется
+        // вовсе — и эффекты Compose (где флаг ставился раньше) не выполняются.
+        if (isVoiceIntent(intent)) showOverLockScreen(this)
         setContent {
             DelaTheme {
                 key(generation) { CaptureFromIntent(this, intent, generation > 0) }
@@ -48,6 +52,7 @@ class CaptureActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        if (isVoiceIntent(intent)) showOverLockScreen(this)
         generation += 1
     }
 
@@ -63,6 +68,17 @@ class CaptureActivity : ComponentActivity() {
 @Suppress("DEPRECATION")
 fun isVoiceIntent(intent: Intent?): Boolean =
     intent?.action == Intent.ACTION_ASSIST || intent?.extras?.get("voice").let { it == true || it == "true" }
+
+// Голосом зовут и с заблокированного телефона (как Gemini): окно записи — поверх
+// экрана блокировки, разблокировать не нужно. Окно только записывает: списка дел
+// в нём нет, видны лишь сферы и итог своей записи.
+@Suppress("DEPRECATION")
+fun showOverLockScreen(activity: ComponentActivity) {
+    if (Build.VERSION.SDK_INT >= 27) {
+        activity.setShowWhenLocked(true)
+        activity.setTurnScreenOn(true)
+    } else activity.window.addFlags(WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED or WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON)
+}
 
 @Composable
 private fun CaptureFromIntent(activity: ComponentActivity, intent: Intent?, renewed: Boolean) {
@@ -103,7 +119,8 @@ fun CaptureScreen(ctl: CaptureController, recent: List<String>, labels: List<Str
     // закрывается (позвали голосом — клавиатура не нужна). Дальше микрофон только
     // дописывает текст, отправка — кнопкой.
     var voiceStarted by rememberSaveable { mutableStateOf(false) }
-    var autoSend by rememberSaveable { mutableStateOf(voice) }
+    // После поворота экрана (voiceStarted уже true) — без автоотправки: микрофон дописывает.
+    var autoSend by remember { mutableStateOf(voice && !voiceStarted) }
     val listen = rememberVoiceInput(ctl, source) { spoken ->
         val auto = autoSend
         autoSend = false
