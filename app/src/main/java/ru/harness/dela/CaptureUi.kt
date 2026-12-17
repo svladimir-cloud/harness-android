@@ -115,7 +115,8 @@ class CaptureController(initial: String = "", choice: CaptureChoice = CaptureCho
                 return "Сохранено на телефоне — отправлю, когда появится сеть"
             }
             Usage.log(context, "capture.error", "source" to source)
-            error = e.message ?: "Не удалось отправить"
+            // На экране блокировки — без подробностей соединения (адрес, сертификат).
+            error = if (isLocked(context)) "Не удалось отправить — разблокируйте телефон и попробуйте ещё раз" else e.message ?: "Не удалось отправить"
             return null
         } finally {
             busy = false

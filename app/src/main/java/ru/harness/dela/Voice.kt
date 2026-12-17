@@ -39,8 +39,15 @@ fun rememberVoiceInput(ctl: CaptureController, source: String, onText: (String?)
     }
     DisposableEffect(recognizer) { onDispose { recognizer?.destroy() } }
 
+    // Остановка уже просили: если распознаватель так и не ответил (бывает после
+    // остановки до начала речи), следующее нажатие отменяет совсем.
+    val stopAsked = remember { booleanArrayOf(false) }
+    val baseText = remember { arrayOf("") }
+    val retried = remember { booleanArrayOf(false) }
+
     fun finish(spoken: String?, status: String? = null) {
         ctl.listening = false
+        stopAsked[0] = false
         Usage.log(context, "capture.voice", "source" to source, "ok" to (spoken != null), "status" to status)
         done(spoken)
     }
@@ -48,6 +55,7 @@ fun rememberVoiceInput(ctl: CaptureController, source: String, onText: (String?)
     fun begin() {
         val r = recognizer ?: return
         val base = ctl.text
+        baseText[0] = base
         ctl.error = null
         ctl.listening = true
         r.setRecognitionListener(object : RecognitionListener {
@@ -55,12 +63,22 @@ fun rememberVoiceInput(ctl: CaptureController, source: String, onText: (String?)
                 first(partial)?.let { ctl.text = appendSpoken(base, it) }
             }
             override fun onResults(results: Bundle?) {
+                retried[0] = false
                 val spoken = first(results)
                 ctl.text = if (spoken != null) appendSpoken(base, spoken) else base
                 finish(spoken)
             }
             override fun onError(error: Int) {
                 ctl.text = base
+                // Прежний распознаватель ещё не отпустил сервис (повторный вызов помощника) —
+                // одна повторная попытка.
+                if (error == SpeechRecognizer.ERROR_RECOGNIZER_BUSY && !retried[0]) {
+                    retried[0] = true
+                    r.cancel()
+                    android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ if (ctl.listening) begin() }, 400)
+                    return
+                }
+                retried[0] = false
                 when (error) {
                     // Ничего не сказано — как отмена.
                     SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_SPEECH_TIMEOUT, SpeechRecognizer.ERROR_CLIENT -> finish(null, "silence")
@@ -103,7 +121,15 @@ fun rememberVoiceInput(ctl: CaptureController, source: String, onText: (String?)
 
     return {
         when {
-            ctl.listening -> recognizer?.stopListening()
+            ctl.listening && stopAsked[0] -> {
+                recognizer?.cancel()
+                ctl.text = baseText[0]
+                finish(null, "cancel")
+            }
+            ctl.listening -> {
+                stopAsked[0] = true
+                recognizer?.stopListening()
+            }
             recognizer == null -> {
                 ctl.error = "Распознавание речи на телефоне недоступно — наберите текст"
                 finish(null, "unavailable")
@@ -126,6 +152,9 @@ fun rememberVoiceInput(ctl: CaptureController, source: String, onText: (String?)
         }
     }
 }
+
+fun isLocked(context: Context): Boolean =
+    context.getSystemService(KeyguardManager::class.java)?.isKeyguardLocked == true
 
 private fun first(b: Bundle?): String? =
     b?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull { it.isNotBlank() }

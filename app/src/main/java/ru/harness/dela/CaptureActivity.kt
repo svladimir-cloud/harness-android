@@ -39,6 +39,9 @@ class CaptureActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        // До setContent: окно, запущенное за экраном блокировки, иначе не рисуется
+        // вовсе — и эффекты Compose (где флаг ставился раньше) не выполняются.
+        if (isVoiceIntent(intent)) showOverLockScreen(this)
         setContent {
             DelaTheme {
                 key(generation) { CaptureFromIntent(this, intent, generation > 0) }
@@ -49,6 +52,7 @@ class CaptureActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        if (isVoiceIntent(intent)) showOverLockScreen(this)
         generation += 1
     }
 
@@ -69,7 +73,7 @@ fun isVoiceIntent(intent: Intent?): Boolean =
 // экрана блокировки, разблокировать не нужно. Окно только записывает: списка дел
 // в нём нет, видны лишь сферы и итог своей записи.
 @Suppress("DEPRECATION")
-private fun showOverLockScreen(activity: ComponentActivity) {
+fun showOverLockScreen(activity: ComponentActivity) {
     if (Build.VERSION.SDK_INT >= 27) {
         activity.setShowWhenLocked(true)
         activity.setTurnScreenOn(true)
@@ -90,10 +94,7 @@ private fun CaptureFromIntent(activity: ComponentActivity, intent: Intent?, rene
     // Кнопка «Идея» на виджете открывает окно сразу в режиме идеи.
     val asIdea = intent?.getStringExtra("as") == "idea"
     LaunchedEffect(Unit) {
-        if (voice) {
-            activity.window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN or WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
-            showOverLockScreen(activity)
-        }
+        if (voice) activity.window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN or WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
         Usage.log(activity, "capture.open", "source" to source, "renewed" to renewed)
     }
     val labels = remember { sphereLabels(Api(activity)) }
@@ -118,7 +119,8 @@ fun CaptureScreen(ctl: CaptureController, recent: List<String>, labels: List<Str
     // закрывается (позвали голосом — клавиатура не нужна). Дальше микрофон только
     // дописывает текст, отправка — кнопкой.
     var voiceStarted by rememberSaveable { mutableStateOf(false) }
-    var autoSend by rememberSaveable { mutableStateOf(voice) }
+    // После поворота экрана (voiceStarted уже true) — без автоотправки: микрофон дописывает.
+    var autoSend by remember { mutableStateOf(voice && !voiceStarted) }
     val listen = rememberVoiceInput(ctl, source) { spoken ->
         val auto = autoSend
         autoSend = false
