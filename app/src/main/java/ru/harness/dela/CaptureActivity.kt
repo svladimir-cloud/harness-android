@@ -14,6 +14,8 @@ import androidx.compose.foundation.layout.imePadding
 import android.view.WindowManager
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -26,41 +28,63 @@ import androidx.compose.ui.platform.LocalContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-// Быстрый ввод поверх всего (виджет, ярлык, «Поделиться», голосовой помощник): лист снизу, отправить —
-// и окно закрывается. Разбирает сервер.
+// Быстрый ввод поверх всего (виджет, ярлык, «Поделиться», голосовой помощник): лист
+// снизу, отправить — и окно закрывается. Разбирает сервер.
 class CaptureActivity : ComponentActivity() {
+    // Помощник вызывают и тогда, когда окно уже открыто (система шлёт onNewIntent
+    // тому же окну) — каждый вызов начинает окно заново и снова слушает.
+    private var generation by mutableIntStateOf(0)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        // Помощник по умолчанию (долгое нажатие кнопки питания, жест) и ярлык
-        // «Голосом» (extra в ярлыке — строка) — сразу слушать и отправить сказанное.
-        val voice = intent?.action == Intent.ACTION_ASSIST || intent?.getStringExtra("voice") == "true"
-        val source = when {
-            intent?.action == Intent.ACTION_ASSIST -> "assist"
-            voice -> "voice"
-            intent?.action == "ru.harness.dela.CAPTURE" -> "shortcut"
-            intent?.action == Intent.ACTION_SEND -> "share"
-            else -> "widget"
-        }
-        if (voice) window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN or WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
-        val shared = intent?.getStringExtra(Intent.EXTRA_TEXT).orEmpty()
-        // Кнопка «Идея» на виджете открывает окно сразу в режиме идеи.
-        val asIdea = intent?.getStringExtra("as") == "idea"
-        Usage.log(this, "capture.open", "source" to source)
-        val labels = sphereLabels(Api(this))
-        val recent = Prefs.recentSpheres(this)
         setContent {
             DelaTheme {
-                val ctl = remember { CaptureController(shared, CaptureChoice(idea = asIdea)) }
-                CaptureScreen(ctl, recent, labels, source, voice) { finish() }
+                key(generation) { CaptureFromIntent(this, intent, generation > 0) }
             }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        generation += 1
     }
 
     override fun onPause() {
         super.onPause()
         Usage.flush(this)
     }
+}
+
+// Помощник по умолчанию (долгое нажатие кнопки питания, жест) и ярлык «Голосом» —
+// сразу слушать и отправить сказанное. Значение extra «true» в ярлыке система
+// превращает в логическое, поэтому — оба вида.
+@Suppress("DEPRECATION")
+fun isVoiceIntent(intent: Intent?): Boolean =
+    intent?.action == Intent.ACTION_ASSIST || intent?.extras?.get("voice").let { it == true || it == "true" }
+
+@Composable
+private fun CaptureFromIntent(activity: ComponentActivity, intent: Intent?, renewed: Boolean) {
+    val voice = isVoiceIntent(intent)
+    val source = when {
+        intent?.action == Intent.ACTION_ASSIST -> "assist"
+        voice -> "voice"
+        intent?.action == "ru.harness.dela.CAPTURE" -> "shortcut"
+        intent?.action == Intent.ACTION_SEND -> "share"
+        else -> "widget"
+    }
+    val shared = intent?.getStringExtra(Intent.EXTRA_TEXT).orEmpty()
+    // Кнопка «Идея» на виджете открывает окно сразу в режиме идеи.
+    val asIdea = intent?.getStringExtra("as") == "idea"
+    LaunchedEffect(Unit) {
+        if (voice) activity.window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN or WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+        Usage.log(activity, "capture.open", "source" to source, "renewed" to renewed)
+    }
+    val labels = remember { sphereLabels(Api(activity)) }
+    val recent = remember { Prefs.recentSpheres(activity) }
+    val ctl = remember { CaptureController(shared, CaptureChoice(idea = asIdea)) }
+    CaptureScreen(ctl, recent, labels, source, voice) { activity.finish() }
 }
 
 @Composable
@@ -79,7 +103,7 @@ fun CaptureScreen(ctl: CaptureController, recent: List<String>, labels: List<Str
     // закрывается (позвали голосом — клавиатура не нужна). Дальше микрофон только
     // дописывает текст, отправка — кнопкой.
     var voiceStarted by rememberSaveable { mutableStateOf(false) }
-    var autoSend by remember { mutableStateOf(voice) }
+    var autoSend by rememberSaveable { mutableStateOf(voice) }
     val listen = rememberVoiceInput(ctl, source) { spoken ->
         val auto = autoSend
         autoSend = false
