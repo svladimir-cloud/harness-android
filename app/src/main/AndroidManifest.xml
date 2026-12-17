@@ -36,6 +36,12 @@
                 <action android:name="ru.harness.dela.CAPTURE" />
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
+            <!-- Цифровой помощник по умолчанию (Настройки → Приложения по умолчанию):
+                 долгое нажатие кнопки питания или жест — сразу голосовая запись. -->
+            <intent-filter>
+                <action android:name="android.intent.action.ASSIST" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
             <!-- «Поделиться» текстом из любого приложения — сразу во ввод. -->
             <intent-filter>
                 <action android:name="android.intent.action.SEND" />
