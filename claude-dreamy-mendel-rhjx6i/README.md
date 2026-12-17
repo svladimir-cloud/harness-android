@@ -1,52 +1,52 @@
-# claude/dreamy-mendel-rhjx6i @ 73ccd0c
+# claude/dreamy-mendel-rhjx6i @ 5458468
 
-- время: 2026-12-16T02:44:32Z
-- сборка: success
-- запуск: https://github.com/svladimir-cloud/harness-android/actions/runs/49703917873
+- время: 2026-12-17T10:11:49Z
+- сборка: cancelled
+- запуск: https://github.com/svladimir-cloud/harness-android/actions/runs/50028230441
 
 ## Ошибки
 ```
 ```
 ## Хвост
 ```
+> Task :app:processReleaseManifestForPackage
+> Task :app:mergeReleaseArtProfile
+> Task :app:processReleaseResources
+> Task :app:mergeReleaseShaders
+> Task :app:compileReleaseShaders NO-SOURCE
+> Task :app:generateReleaseAssets UP-TO-DATE
+> Task :app:mergeReleaseAssets
+> Task :app:compressReleaseAssets
+> Task :app:extractReleaseVersionControlInfo
+> Task :app:extractProguardFiles
+> Task :app:mergeExtDexRelease
+> Task :app:collectReleaseDependencies
+> Task :app:optimizeReleaseResources
+> Task :app:sdkReleaseDependencyData
+> Task :app:validateSigningRelease
 > Task :app:writeReleaseAppMetadata
 > Task :app:writeReleaseSigningConfigVersions
+
 > Task :app:compileDebugKotlin
-> Task :app:compileDebugJavaWithJavac NO-SOURCE
+w: file:///home/runner/work/harness-android/harness-android/app/src/main/java/ru/harness/dela/CaptureActivity.kt:45:132 'static field SOFT_INPUT_ADJUST_RESIZE: Int' is deprecated. Deprecated in Java.
+
 > Task :app:compileReleaseKotlin
-> Task :app:bundleDebugClassesToRuntimeJar
-> Task :app:bundleDebugClassesToCompileJar
-> Task :app:processDebugJavaRes
+w: file:///home/runner/work/harness-android/harness-android/app/src/main/java/ru/harness/dela/CaptureActivity.kt:45:132 'static field SOFT_INPUT_ADJUST_RESIZE: Int' is deprecated. Deprecated in Java.
+
 > Task :app:compileReleaseJavaWithJavac NO-SOURCE
-> Task :app:compileDebugUnitTestKotlin
 > Task :app:dexBuilderRelease
-> Task :app:compileDebugUnitTestJavaWithJavac NO-SOURCE
-> Task :app:processDebugUnitTestJavaRes
-> Task :app:testDebugUnitTest
-> Task :app:finalizeTestRoborazziDebug
-> Task :app:recordRoborazziDebug
+> Task :app:compileDebugJavaWithJavac NO-SOURCE
+> Task :app:bundleDebugClassesToCompileJar
+> Task :app:bundleDebugClassesToRuntimeJar
+> Task :app:processDebugJavaRes
 > Task :app:mergeReleaseGlobalSynthetics
 > Task :app:generateReleaseLintVitalReportModel
 > Task :app:processReleaseJavaRes
+> Task :app:compileDebugUnitTestKotlin
+> Task :app:compileDebugUnitTestJavaWithJavac NO-SOURCE
+> Task :app:processDebugUnitTestJavaRes
 > Task :app:mergeReleaseJavaResource
 > Task :app:mergeDexRelease
-> Task :app:compileReleaseArtProfile
 > Task :app:lintVitalAnalyzeRelease
-> Task :app:lintVitalReportRelease
-> Task :app:lintVitalRelease
-> Task :app:packageRelease
-> Task :app:createReleaseApkListingFileRedirect
-> Task :app:assembleRelease
-gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/gradle-1797389010040.json
-
-[Incubating] Problems report is available at: file:///home/runner/work/harness-android/harness-android/build/reports/problems/problems-report.html
-
-Deprecated Gradle features were used in this build, making it incompatible with Gradle 9.0.
-
-You can use '--warning-mode all' to show the individual deprecation warnings and determine if they come from your own scripts or plugins.
-
-For more on this, please refer to https://docs.gradle.org/8.14.3/userguide/command_line_interface.html#sec:command_line_warnings in the Gradle documentation.
-
-BUILD SUCCESSFUL in 1m 4s
-75 actionable tasks: 75 executed
+> Task :app:testDebugUnitTest
 ```
