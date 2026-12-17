@@ -2,13 +2,7 @@
 
 package ru.harness.dela
 
-import android.app.Activity
-import android.content.ActivityNotFoundException
 import android.content.Context
-import android.content.Intent
-import android.speech.RecognizerIntent
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -53,7 +47,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextOverflow
@@ -79,6 +72,8 @@ class CaptureController(initial: String = "", choice: CaptureChoice = CaptureCho
     var clarify by mutableStateOf<String?>(null)
     var error by mutableStateOf<String?>(null)
     var result by mutableStateOf<String?>(null)
+    // Идёт распознавание речи: текст в поле обновляется по ходу.
+    var listening by mutableStateOf(false)
 
     private fun reset() {
         text = ""; question = null; clarify = null; choice = CaptureChoice()
@@ -128,38 +123,8 @@ class CaptureController(initial: String = "", choice: CaptureChoice = CaptureCho
     }
 }
 
-// Голосовой ввод: распознаёт системный сервис речи (на телефоне с Google — Google,
-// русский можно скачать для работы без сети). Без разрешения на микрофон: окно
-// распознавания — чужое. Сказанное дописывается в поле; onText — после этого
-// (окно-помощник тут же отправляет). Отмена — onText(null).
-fun voiceIntent(): Intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
-    .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-    .putExtra(RecognizerIntent.EXTRA_LANGUAGE, "ru-RU")
-    .putExtra(RecognizerIntent.EXTRA_PROMPT, "Что записать?")
-
 fun appendSpoken(current: String, spoken: String): String =
     if (current.isBlank()) spoken.trim().replaceFirstChar { it.uppercase() } else "${current.trimEnd()} ${spoken.trim()}"
-
-@Composable
-fun rememberVoiceInput(ctl: CaptureController, source: String, onText: (String?) -> Unit = {}): () -> Unit {
-    val context = LocalContext.current
-    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
-        val spoken = if (r.resultCode == Activity.RESULT_OK) r.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull { it.isNotBlank() } else null
-        Usage.log(context, "capture.voice", "source" to source, "ok" to (spoken != null))
-        if (spoken != null) ctl.text = appendSpoken(ctl.text, spoken)
-        onText(spoken)
-    }
-    return {
-        try {
-            ctl.error = null
-            launcher.launch(voiceIntent())
-        } catch (e: ActivityNotFoundException) {
-            Usage.log(context, "capture.voice", "source" to source, "ok" to false, "status" to "unavailable")
-            ctl.error = "Распознавание речи на телефоне недоступно — наберите текст"
-            onText(null)
-        }
-    }
-}
 
 @Composable
 fun KindToggle(idea: Boolean, onChange: (Boolean) -> Unit, modifier: Modifier = Modifier) {
@@ -253,19 +218,23 @@ fun CaptureSheetContent(
         ctl.error?.let { Text(it, color = c.error, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 8.dp, start = 4.dp)) }
         Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(
-                if (question != null) "Ответ уточнит запись" else captureHint(ctl.choice),
-                style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant, modifier = Modifier.weight(1f).padding(start = 4.dp, end = 8.dp)
+                if (ctl.listening) "Слушаю… говорите" else if (question != null) "Ответ уточнит запись" else captureHint(ctl.choice),
+                style = if (ctl.listening) MaterialTheme.typography.titleSmall else MaterialTheme.typography.bodySmall,
+                color = if (ctl.listening) c.primary else c.onSurfaceVariant, modifier = Modifier.weight(1f).padding(start = 4.dp, end = 8.dp)
             )
             if (ctl.busy) LoadingIndicator(Modifier.size(64.dp))
             else {
                 if (onMic != null) {
-                    FilledTonalIconButton(
+                    if (ctl.listening) FilledIconButton(
+                        onClick = onMic, shape = RoundedCornerShape(32.dp), modifier = Modifier.size(64.dp)
+                    ) { Icon(MicIcon, "Остановить") }
+                    else FilledTonalIconButton(
                         onClick = onMic, shape = RoundedCornerShape(24.dp), modifier = Modifier.size(64.dp)
                     ) { Icon(MicIcon, "Сказать голосом") }
                     Spacer(Modifier.width(8.dp))
                 }
                 FilledIconButton(
-                onClick = onSend, enabled = ctl.text.isNotBlank(),
+                onClick = onSend, enabled = ctl.text.isNotBlank() && !ctl.listening,
                 shape = RoundedCornerShape(24.dp), modifier = Modifier.size(width = 80.dp, height = 64.dp)
             ) { Icon(Icons.AutoMirrored.Filled.Send, "Записать") }
             }

@@ -1,6 +1,7 @@
 package ru.harness.dela
 
 import android.content.Intent
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -64,6 +65,17 @@ class CaptureActivity : ComponentActivity() {
 fun isVoiceIntent(intent: Intent?): Boolean =
     intent?.action == Intent.ACTION_ASSIST || intent?.extras?.get("voice").let { it == true || it == "true" }
 
+// Голосом зовут и с заблокированного телефона (как Gemini): окно записи — поверх
+// экрана блокировки, разблокировать не нужно. Окно только записывает: списка дел
+// в нём нет, видны лишь сферы и итог своей записи.
+@Suppress("DEPRECATION")
+private fun showOverLockScreen(activity: ComponentActivity) {
+    if (Build.VERSION.SDK_INT >= 27) {
+        activity.setShowWhenLocked(true)
+        activity.setTurnScreenOn(true)
+    } else activity.window.addFlags(WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED or WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON)
+}
+
 @Composable
 private fun CaptureFromIntent(activity: ComponentActivity, intent: Intent?, renewed: Boolean) {
     val voice = isVoiceIntent(intent)
@@ -78,7 +90,10 @@ private fun CaptureFromIntent(activity: ComponentActivity, intent: Intent?, rene
     // Кнопка «Идея» на виджете открывает окно сразу в режиме идеи.
     val asIdea = intent?.getStringExtra("as") == "idea"
     LaunchedEffect(Unit) {
-        if (voice) activity.window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN or WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+        if (voice) {
+            activity.window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN or WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+            showOverLockScreen(activity)
+        }
         Usage.log(activity, "capture.open", "source" to source, "renewed" to renewed)
     }
     val labels = remember { sphereLabels(Api(activity)) }
