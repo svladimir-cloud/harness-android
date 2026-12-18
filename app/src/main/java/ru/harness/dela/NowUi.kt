@@ -345,7 +345,7 @@ fun IdeaSheetContent(
         Row(verticalAlignment = Alignment.CenterVertically) {
             SphereDot(idea.sphere, size = 12.dp)
             Spacer(Modifier.width(8.dp))
-            Text(listOfNotNull("💡 Идея", idea.label, idea.tag?.let { "#$it" }).joinToString(" · "), style = MaterialTheme.typography.labelLarge, color = c.onSurfaceVariant)
+            Text(listOf("💡 Идея", idea.label).joinToString(" · "), style = MaterialTheme.typography.labelLarge, color = c.onSurfaceVariant)
         }
         Spacer(Modifier.height(4.dp))
         TextField(
