@@ -34,7 +34,9 @@ data class ChatEntry(
     val time: String? = null,
     val note: String? = null,
     val fallback: Boolean = false,
-    val cancelled: Boolean = false
+    val cancelled: Boolean = false,
+    // Что видела модель (JSON с сервера: model, prompt, reply) — только для кнопки «к».
+    val ctx: String? = null
 ) {
     val editable: Boolean get() = state == "done" && (kind == "task" || kind == "idea") && itemId != null
 
@@ -44,6 +46,7 @@ data class ChatEntry(
         sphere?.let { put("sphere", it) }; sub?.let { put("sub", it) }; label?.let { put("label", it) }
         due?.let { put("due", it) }; time?.let { put("time", it) }; note?.let { put("note", it) }
         put("fallback", fallback); put("cancelled", cancelled)
+        ctx?.let { put("ctx", it) }
     }
 
     fun withTask(t: Task) = copy(
@@ -56,7 +59,12 @@ data class ChatEntry(
         label = i.label, due = null, time = null, note = null, cancelled = cancelled, fallback = false
     )
 
-    fun withResult(r: CaptureResult): ChatEntry = when {
+    // Контекст — не больше 8 тыс. знаков: чат за день переписывается целиком при каждой правке.
+    fun withResult(r: CaptureResult): ChatEntry = withResultOnly(r).copy(ctx = r.context?.let { c ->
+        runCatching { JSONObject(c).apply { put("prompt", optString("prompt").take(8000)) }.toString() }.getOrNull()
+    })
+
+    private fun withResultOnly(r: CaptureResult): ChatEntry = when {
         r.kind == "unclear" -> copy(state = "question", note = r.question)
         r.kind == "task" && r.task != null -> withTask(r.task).copy(fallback = r.fallback)
         r.kind == "idea" && r.idea != null -> withIdea(r.idea)
@@ -70,7 +78,8 @@ data class ChatEntry(
             kind = o.optStringOrNull("kind"), itemId = if (o.has("itemId")) o.optInt("itemId") else null,
             title = o.optStringOrNull("title"), sphere = o.optStringOrNull("sphere"), sub = o.optStringOrNull("sub"),
             label = o.optStringOrNull("label"), due = o.optStringOrNull("due"), time = o.optStringOrNull("time"),
-            note = o.optStringOrNull("note"), fallback = o.optBoolean("fallback"), cancelled = o.optBoolean("cancelled")
+            note = o.optStringOrNull("note"), fallback = o.optBoolean("fallback"), cancelled = o.optBoolean("cancelled"),
+            ctx = o.optStringOrNull("ctx")
         )
     }
 }
@@ -134,7 +143,7 @@ object ChatLog {
 
     // Дела из чата выше, свежее первым (не больше 5) — серверу для «последнего дела».
     fun recentTaskIds(): List<Int> = entries.asReversed()
-        .filter { it.state == "done" && !it.cancelled && it.itemId != null && it.kind in setOf("task", "done", "move", "note", "duplicate") }
+        .filter { it.state == "done" && !it.cancelled && it.itemId != null && it.kind in setOf("task", "done", "move", "note", "edit", "duplicate") }
         .mapNotNull { it.itemId }.distinct().take(5)
 
     private fun onMain(f: () -> Unit) {
