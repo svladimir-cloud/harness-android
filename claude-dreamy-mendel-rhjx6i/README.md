@@ -1,21 +1,21 @@
-# claude/dreamy-mendel-rhjx6i @ 2a3e6b2
+# claude/dreamy-mendel-rhjx6i @ d420e15
 
-- время: 2026-12-18T20:32:58Z
+- время: 2026-12-18T20:50:19Z
 - сборка: success
-- запуск: https://github.com/svladimir-cloud/harness-android/actions/runs/50382378637
+- запуск: https://github.com/svladimir-cloud/harness-android/actions/runs/50385274530
 
 ## Ошибки
 ```
 ```
 ## Хвост
 ```
-> Task :app:compileDebugJavaWithJavac NO-SOURCE
 
-> Task :app:compileReleaseKotlin
+> Task :app:compileDebugKotlin
 w: file:///home/runner/work/harness-android/harness-android/app/src/main/java/ru/harness/dela/CaptureActivity.kt:107:141 'static field SOFT_INPUT_ADJUST_RESIZE: Int' is deprecated. Deprecated in Java.
 
-> Task :app:bundleDebugClassesToRuntimeJar
+> Task :app:compileDebugJavaWithJavac NO-SOURCE
 > Task :app:bundleDebugClassesToCompileJar
+> Task :app:bundleDebugClassesToRuntimeJar
 > Task :app:processDebugJavaRes
 > Task :app:compileReleaseJavaWithJavac NO-SOURCE
 > Task :app:compileDebugUnitTestKotlin
@@ -37,7 +37,7 @@ w: file:///home/runner/work/harness-android/harness-android/app/src/main/java/ru
 > Task :app:packageRelease
 > Task :app:createReleaseApkListingFileRedirect
 > Task :app:assembleRelease
-gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/gradle-1797625895104.json
+gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/gradle-1797626914732.json
 
 [Incubating] Problems report is available at: file:///home/runner/work/harness-android/harness-android/build/reports/problems/problems-report.html
 
@@ -47,6 +47,6 @@ You can use '--warning-mode all' to show the individual deprecation warnings and
 
 For more on this, please refer to https://docs.gradle.org/8.14.3/userguide/command_line_interface.html#sec:command_line_warnings in the Gradle documentation.
 
-BUILD SUCCESSFUL in 1m 26s
+BUILD SUCCESSFUL in 1m 47s
 75 actionable tasks: 75 executed
 ```
