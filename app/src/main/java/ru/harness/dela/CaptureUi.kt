@@ -43,6 +43,7 @@ class CaptureController(initial: String = "", idea: Boolean = false) {
         val writtenAt = Instant.now().toString()
         val asKind = if (idea) "idea" else null
         val wasClarify = clarify
+        val recent = ChatLog.recentTaskIds()
         ChatLog.add(context, ChatEntry(key, System.currentTimeMillis(), t, "sending"))
         sent.add(key)
         // Сначала — в очередь телефона (без запуска): если окно смахнут или процесс
@@ -51,7 +52,7 @@ class CaptureController(initial: String = "", idea: Boolean = false) {
         Outbox.addCapture(context, queued, key, writtenAt, asKind, kick = false)
         text = ""
         try {
-            val r = Api(context).capture(t, wasClarify, key = key, writtenAt = writtenAt, asKind = asKind)
+            val r = Api(context).capture(t, wasClarify, key = key, writtenAt = writtenAt, asKind = asKind, recent = recent)
             Outbox.drop(context, key)
             Usage.log(context, "capture.sent", "source" to source, "idea" to idea, "kind" to r.kind, "ms" to (System.currentTimeMillis() - started), "fallback" to r.fallback, "clarified" to (wasClarify != null), "chat" to true)
             ChatLog.update(context, key) { it.withResult(r) }
