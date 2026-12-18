@@ -9,6 +9,7 @@ import android.widget.FrameLayout
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -206,7 +207,19 @@ class ScreenshotTest {
     @Test fun capture_locked() = shot("07e-capture-locked") { capture(CaptureController(), chat().take(1), locked = true) }
     @Test fun chat_note() = shot("06g-chat-note") { chatTab(chat().takeLast(1)) }
     @Test fun chat_context() = shot("06h-chat-context") { chatTab(edited()) }
-    @Test fun chat_context_open() = shot("06i-chat-context-open") { chatTab(edited(), ctx = "7") }
+    @Test fun chat_context_open() = shot("06i-chat-context-open") {
+        overScrim({ chatTab(edited()) }) {
+            Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = androidx.compose.ui.Alignment.Center) {
+                androidx.compose.material3.Surface(shape = androidx.compose.foundation.shape.RoundedCornerShape(28.dp), color = androidx.compose.material3.MaterialTheme.colorScheme.surfaceContainerHigh) {
+                    androidx.compose.foundation.layout.Column(Modifier.padding(24.dp)) {
+                        androidx.compose.material3.Text("Что видела модель", style = androidx.compose.material3.MaterialTheme.typography.headlineSmall)
+                        androidx.compose.foundation.layout.Spacer(Modifier.padding(top = 12.dp))
+                        ContextBody(ctxJson)
+                    }
+                }
+            }
+        }
+    }
     @Test fun chat_failed() = shot("06f-chat-failed") { chatTab(chat().take(1) + ChatEntry("8", at(12, 40), "очень длинная запись", "failed")) }
     @Test fun capture_dark() = shot("11b-capture-dark", dark = true) { capture(CaptureController(), chat().take(2)) }
     @Test fun ideas_dark() = shot("12-ideas-dark", dark = true) { frame(2) { IdeasContent(ideas, "", {}, null, {}, {}) } }

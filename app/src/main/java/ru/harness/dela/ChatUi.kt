@@ -360,13 +360,19 @@ private fun ContextButton(onClick: () -> Unit) {
 
 @Composable
 private fun ContextDialog(e: ChatEntry, onClose: () -> Unit) {
-    val o = remember(e.ctx) { runCatching { JSONObject(e.ctx ?: "{}") }.getOrDefault(JSONObject()) }
-    val mono = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace)
     AlertDialog(
         onDismissRequest = onClose,
         confirmButton = { TextButton(onClick = onClose) { Text("Закрыть") } },
         title = { Text("Что видела модель") },
-        text = {
+        text = { ContextBody(e.ctx) }
+    )
+}
+
+// Содержимое окна «к» — отдельно, чтобы снять на скриншот (диалог — своё окно).
+@Composable
+fun ContextBody(ctx: String?) {
+    val o = remember(ctx) { runCatching { JSONObject(ctx ?: "{}") }.getOrDefault(JSONObject()) }
+    val mono = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace)
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 o.optStringOrNull("model")?.let { Text("Модель: $it", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                 Text("Запрос (дела и сообщение)", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 12.dp, bottom = 4.dp))
@@ -378,6 +384,4 @@ private fun ContextDialog(e: ChatEntry, onClose: () -> Unit) {
                     Text(o.optString("reply").ifBlank { "—" }, style = mono, modifier = Modifier.padding(10.dp))
                 }
             }
-        }
-    )
 }
