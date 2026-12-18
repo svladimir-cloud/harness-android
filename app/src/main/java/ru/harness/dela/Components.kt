@@ -99,6 +99,7 @@ fun DelaNavBar(tab: Int, onTab: (Int) -> Unit) {
     ShortNavigationBar {
         // Без подписей — только значки (просьба владельца 2026-12-19); название — для TalkBack.
         ShortNavigationBarItem(selected = tab == 0, onClick = { onTab(0) }, icon = { Icon(Icons.Filled.Home, "Сейчас") }, label = null)
+        ShortNavigationBarItem(selected = tab == 4, onClick = { onTab(4) }, icon = { Icon(Icons.Filled.DateRange, "День") }, label = null)
         ShortNavigationBarItem(selected = tab == 1, onClick = { onTab(1) }, icon = { Icon(Icons.Filled.Edit, "Запись") }, label = null)
         ShortNavigationBarItem(selected = tab == 2, onClick = { onTab(2) }, icon = { Icon(Icons.Filled.Star, "Идеи") }, label = null)
         ShortNavigationBarItem(selected = tab == 3, onClick = { onTab(3) }, icon = { Icon(Icons.Filled.Settings, "Настройки") }, label = null)
