@@ -302,7 +302,7 @@ fun NowScreen(resumeTick: Int, snackbar: SnackbarHostState, labels: List<String>
                     onMove = { to, due -> open = null; actions.onMove(t, group, to, due) },
                     onSphere = { l -> open = null; actions.onSphere(t, l) },
                     onDelete = { open = null; actions.onDelete(t) },
-                    repeat = data?.let { d -> t.id in repeatsOf(d.groups.flatMap { it.items }).second } ?: false,
+                    same = data?.let { d -> repeatsOf(d.groups.flatMap { it.items }).second[t.id] } ?: 0,
                     onDateTime = { due, time ->
                         open = null
                         val undo = JSONObject().put("due", t.due ?: JSONObject.NULL).put("time", t.time ?: JSONObject.NULL)

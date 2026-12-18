@@ -144,7 +144,7 @@ fun NowContent(
                 }
                 for ((key, name, list) in lists) if (key in opened) {
                     item(key = "h-$key") { SectionTitle(name, list.size) }
-                    itemsIndexed(list, key = { _, p -> "$key-${p.second.id}" }) { i, (g, t) -> NowCard(actions, g, t, i, list.size, peekId, peek, repeat = t.id in repeated) }
+                    itemsIndexed(list, key = { _, p -> "$key-${p.second.id}" }) { i, (g, t) -> NowCard(actions, g, t, i, list.size, peekId, peek, same = repeated[t.id] ?: 0) }
                 }
             }
 
@@ -164,7 +164,7 @@ fun NowContent(
                     val list = bySphere[s].orEmpty()
                     if (list.isNotEmpty()) {
                         item(key = "h-sel") { SectionTitle(s, list.size) }
-                        itemsIndexed(list, key = { _, p -> "s-${p.second.id}" }) { i, (key, t) -> NowCard(actions, key, t, i, list.size, peekId, peek, showSphere = false, tint = true, repeat = t.id in repeated) }
+                        itemsIndexed(list, key = { _, p -> "s-${p.second.id}" }) { i, (key, t) -> NowCard(actions, key, t, i, list.size, peekId, peek, showSphere = false, tint = true, same = repeated[t.id] ?: 0) }
                     }
                 }
             }
@@ -175,14 +175,14 @@ fun NowContent(
 @Composable
 private fun NowCard(
     actions: NowActions, key: String, t: Task, i: Int, n: Int, peekId: Int?, peek: Dp,
-    outer: Dp = 16.dp, showSphere: Boolean = true, tint: Boolean = false, repeat: Boolean = false
+    outer: Dp = 16.dp, showSphere: Boolean = true, tint: Boolean = false, same: Int = 0
 ) {
     TaskCard(
         t, key, segmentShape(i, n, outer = outer),
         onOpen = { actions.onOpen(t, key) }, onDone = { actions.onDone(t) },
         onLater = { actions.onMove(t, key, "tomorrow", tomorrow()) },
         container = if (tint) sphereTint(t.sphere, null, 0.10f) else cardColor(),
-        showSphere = showSphere, peek = if (t.id == peekId) peek else 0.dp, repeat = repeat
+        showSphere = showSphere, peek = if (t.id == peekId) peek else 0.dp, same = same
     )
 }
 
@@ -215,7 +215,7 @@ private fun LazyListScope.pendingItems(pending: List<String>) {
 fun TaskSheetContent(
     t: Task, group: String, recent: List<String>, all: List<String>,
     onDone: () -> Unit, onMove: (String, String?) -> Unit, onSphere: (String) -> Unit, onDelete: () -> Unit,
-    repeat: Boolean = false,
+    same: Int = 0,
     onDateTime: (String?, String?) -> Unit = { _, _ -> },
     onText: (String?, String?) -> Unit = { _, _ -> },
     onToIdea: () -> Unit = {},
@@ -232,7 +232,7 @@ fun TaskSheetContent(
         Row(verticalAlignment = Alignment.CenterVertically) {
             SphereDot(t.sphere, t.sub, 12.dp)
             Spacer(Modifier.width(8.dp))
-            Text(listOfNotNull(t.label, t.repeat?.let { "↻ ${repeatLabel(it)}" } ?: if (repeat) "↻ повторяется" else null, if (isOverdue(t)) "просрочено" else null).joinToString(" · "),
+            Text(listOfNotNull(t.label, t.repeat?.let { "↻ ${repeatLabel(it)}" }, if (isOverdue(t)) "просрочено" else null).joinToString(" · "),
                 style = MaterialTheme.typography.labelLarge, color = if (isOverdue(t)) c.error else c.onSurfaceVariant)
         }
         Spacer(Modifier.height(4.dp))
@@ -273,6 +273,10 @@ fun TaskSheetContent(
                 for ((v, l) in REPEATS) DropdownMenuItem(text = { Text(l) }, onClick = { picker = null; if (v != t.repeat) onRepeat(v) })
             }
         }
+        if (t.repeat == null && same > 1) Text(
+            "Открыто $same ${if (same % 10 in 2..4 && (same % 100 < 12 || same % 100 > 14)) "одинаковых дела" else "одинаковых дел"} — выберите повтор, и они станут одной серией: в списках останутся пропущенные и ближайшее.",
+            style = MaterialTheme.typography.bodyMedium, color = c.onSurfaceVariant, modifier = Modifier.padding(start = 16.dp, top = 6.dp, end = 8.dp)
+        )
         FlowRow(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             val options = listOf(
                 Triple("Сегодня", "today", today.toString()),
@@ -396,7 +400,8 @@ fun IdeaSheetContent(
 // Повторы — открытые дела с одним и тем же текстом (как в вебе): в списках только просроченные
 // и ближайшее следующее, со значком ↻; остальные — на своих датах, когда до них дойдёт.
 fun repKey(t: Task): String = t.title.lowercase().replace(Regex("[\\s.,;:!?«»\"'()-]+"), " ").trim()
-fun repeatsOf(tasks: List<Task>): Pair<Set<Int>, Set<Int>> {
+// Возвращает: какие скрыть и сколько одинаковых у каждого из группы.
+fun repeatsOf(tasks: List<Task>): Pair<Set<Int>, Map<Int, Int>> {
     val groups = tasks.groupBy(::repKey).values.filter { it.size > 1 }
     val hide = mutableSetOf<Int>()
     for (g in groups) {
@@ -406,5 +411,5 @@ fun repeatsOf(tasks: List<Task>): Pair<Set<Int>, Set<Int>> {
             if (next) hide += t.id else next = true
         }
     }
-    return hide to groups.flatten().map { it.id }.toSet()
+    return hide to groups.flatMap { g -> g.map { it.id to g.size } }.toMap()
 }
