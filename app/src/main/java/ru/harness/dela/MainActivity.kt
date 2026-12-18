@@ -316,6 +316,11 @@ fun NowScreen(resumeTick: Int, snackbar: SnackbarHostState, labels: List<String>
                         notes?.let { body.put("notes", it); undo.put("notes", t.notes) }
                         if (body.length() > 0) act("task.text", t, body, undo, if (title != null) "Текст сохранён" else "Заметка сохранена")
                     },
+                    onRepeat = { rule ->
+                        open = null
+                        act("task.repeat", t, JSONObject().put("repeat", rule ?: JSONObject.NULL), JSONObject().put("repeat", t.repeat ?: JSONObject.NULL),
+                            rule?.let { "Повтор: ${repeatLabel(it)}" } ?: "Больше не повторяется")
+                    },
                     onToIdea = {
                         open = null
                         scope.launch {

@@ -46,6 +46,9 @@ import androidx.compose.ui.unit.dp
 import java.time.LocalDate
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.foundation.layout.Box
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.IconButton
@@ -216,7 +219,8 @@ fun TaskSheetContent(
     onDateTime: (String?, String?) -> Unit = { _, _ -> },
     onText: (String?, String?) -> Unit = { _, _ -> },
     onToIdea: () -> Unit = {},
-    initialTitle: String? = null
+    initialTitle: String? = null,
+    onRepeat: (String?) -> Unit = {}
 ) {
     val c = MaterialTheme.colorScheme
     val today = LocalDate.now()
@@ -228,7 +232,7 @@ fun TaskSheetContent(
         Row(verticalAlignment = Alignment.CenterVertically) {
             SphereDot(t.sphere, t.sub, 12.dp)
             Spacer(Modifier.width(8.dp))
-            Text(listOfNotNull(t.label, if (repeat) "↻ повторяется" else null, if (isOverdue(t)) "просрочено" else null).joinToString(" · "),
+            Text(listOfNotNull(t.label, t.repeat?.let { "↻ ${repeatLabel(it)}" } ?: if (repeat) "↻ повторяется" else null, if (isOverdue(t)) "просрочено" else null).joinToString(" · "),
                 style = MaterialTheme.typography.labelLarge, color = if (isOverdue(t)) c.error else c.onSurfaceVariant)
         }
         Spacer(Modifier.height(4.dp))
@@ -259,9 +263,16 @@ fun TaskSheetContent(
         }
 
         Spacer(Modifier.height(12.dp))
-        PropRow("Срок", t.due?.let { ruDate(it) } ?: "без срока", 0, 2, onClick = { picker = "date" }, onClear = t.due?.let { { onMove("none", null) } })
+        PropRow("Срок", t.due?.let { ruDate(it) } ?: "без срока", 0, 3, onClick = { picker = "date" }, onClear = t.due?.let { { onMove("none", null) } })
         Spacer(Modifier.height(2.dp))
-        PropRow("Время", t.time ?: "без времени", 1, 2, onClick = { picker = "time" }, onClear = t.time?.let { { onDateTime(t.due, null) } })
+        PropRow("Время", t.time ?: "без времени", 1, 3, onClick = { picker = "time" }, onClear = t.time?.let { { onDateTime(t.due, null) } })
+        Spacer(Modifier.height(2.dp))
+        Box {
+            PropRow("Повтор", t.repeat?.let { repeatLabel(it).replaceFirstChar { c -> c.uppercase() } } ?: "не повторять", 2, 3, onClick = { picker = "repeat" }, onClear = t.repeat?.let { { onRepeat(null) } })
+            DropdownMenu(expanded = picker == "repeat", onDismissRequest = { picker = null }) {
+                for ((v, l) in REPEATS) DropdownMenuItem(text = { Text(l) }, onClick = { picker = null; if (v != t.repeat) onRepeat(v) })
+            }
+        }
         FlowRow(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             val options = listOf(
                 Triple("Сегодня", "today", today.toString()),
@@ -319,6 +330,18 @@ fun TaskSheetContent(
             )
         }
     }
+}
+
+// Повтор дела — как в вебе (сервер: day, week, 2week, month, year).
+val REPEATS = listOf(null to "Не повторять", "day" to "Каждый день", "week" to "Каждую неделю", "2week" to "Каждые 2 недели", "month" to "Каждый месяц", "year" to "Каждый год")
+fun repeatLabel(rule: String): String {
+    val m = Regex("^(\\d+)?(day|week|month|year)$").find(rule) ?: return rule
+    val n = m.groupValues[1].toIntOrNull() ?: 1
+    val unit = m.groupValues[2]
+    if (n == 1) return mapOf("day" to "каждый день", "week" to "каждую неделю", "month" to "каждый месяц", "year" to "каждый год").getValue(unit)
+    fun f(a: String, b: String, c: String) = if (n % 10 == 1 && n % 100 != 11) a else if (n % 10 in 2..4 && (n % 100 < 12 || n % 100 > 14)) b else c
+    val w = mapOf("day" to listOf("день", "дня", "дней"), "week" to listOf("неделю", "недели", "недель"), "month" to listOf("месяц", "месяца", "месяцев"), "year" to listOf("год", "года", "лет")).getValue(unit)
+    return "${f("каждый", "каждые", "каждые")} $n ${f(w[0], w[1], w[2])}"
 }
 
 // Строка свойства в листе дела: подпись, значение (нажать — изменить) и ✕ — убрать.

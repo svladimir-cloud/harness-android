@@ -183,6 +183,10 @@ class ScreenshotTest {
         val tax = (listOf(-20, 10, 40, 70)).mapIndexed { i, n -> task(30 + i, "Налог: чек за месяц", "Работа", d(n.toLong())) }
         now(base.copy(groups = base.groups + Group("later2", "Позже", tax)), sphere = "Работа", groups = setOf("overdue"))
     }
+    @Test fun task_sheet_repeat() = shot("02c-task-sheet-repeat") {
+        val t = busyDay().groups[2].items[0].copy(repeat = "month")
+        overScrim({ now() }) { BottomSheetSurface { TaskSheetContent(t, "today", recent, labels, {}, { _, _ -> }, {}, {}) } }
+    }
     @Test fun idea_sheet() = shot("05d-idea-sheet") {
         overScrim({ frame(2) { IdeasContent(ideas, "", {}, null, {}, {}) } }) { BottomSheetSurface { IdeaSheetContent(ideas[0], recent, labels, {}, {}, {}, {}) } }
     }

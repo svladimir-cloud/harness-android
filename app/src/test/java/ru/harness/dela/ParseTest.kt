@@ -14,7 +14,7 @@ class ParseTest {
          "groups":[
           {"key":"wife","title":"От жены","items":[{"id":7,"title":"Купить хлеб","sphere":"От жены","sub":null,"label":"От жены","due":"2026-12-14","time":"18:00","remindAt":null,"notes":"","status":"open","from":"wife","attachments":1,"created":"x","updated":"x","doneAt":null}]},
           {"key":"overdue","title":"Просрочено","items":[]},
-          {"key":"someday","title":"Без срока","items":[{"id":3,"title":"Полка","sphere":"Дом","sub":null,"label":"Дом","due":null,"time":null,"remindAt":null,"notes":"","status":"open","from":null,"attachments":0,"created":"x","updated":"x","doneAt":null}]}
+          {"key":"someday","title":"Без срока","items":[{"id":3,"title":"Полка","sphere":"Дом","sub":null,"label":"Дом","due":null,"time":null,"remindAt":null,"notes":"","status":"open","from":null,"attachments":0,"repeat":"2week","series":4,"created":"x","updated":"x","doneAt":null}]}
          ]}
     """.trimIndent()
 
@@ -32,8 +32,18 @@ class ParseTest {
         val s = d.groups[2].items[0]
         assertNull(s.due)
         assertNull(s.sub)
+        assertEquals("2week", s.repeat)
+        assertNull(t.repeat)
         assertEquals(1, d.events.size)
         assertEquals("ФМШ", d.events[0].sub)
+    }
+
+    @Test
+    fun repeatLabels() {
+        assertEquals("каждый месяц", repeatLabel("month"))
+        assertEquals("каждые 2 недели", repeatLabel("2week"))
+        assertEquals("каждые 5 дней", repeatLabel("5day"))
+        assertEquals("каждый 21 день", repeatLabel("21day"))
     }
 
     @Test
