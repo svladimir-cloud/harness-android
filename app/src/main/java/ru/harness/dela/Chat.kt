@@ -60,7 +60,8 @@ data class ChatEntry(
         r.kind == "unclear" -> copy(state = "question", note = r.question)
         r.kind == "task" && r.task != null -> withTask(r.task).copy(fallback = r.fallback)
         r.kind == "idea" && r.idea != null -> withIdea(r.idea)
-        else -> copy(state = "done", kind = r.kind, note = r.summary)
+        // «Готово», перенос, заметка: id дела — чтобы следующая просьба знала, о каком речь.
+        else -> copy(state = "done", kind = r.kind, note = r.summary, itemId = r.taskId)
     }
 
     companion object {
@@ -130,6 +131,11 @@ object ChatLog {
     }
 
     fun get(id: String): ChatEntry? = entries.firstOrNull { it.id == id }
+
+    // Дела из чата выше, свежее первым (не больше 5) — серверу для «последнего дела».
+    fun recentTaskIds(): List<Int> = entries.asReversed()
+        .filter { it.state == "done" && !it.cancelled && it.itemId != null && it.kind in setOf("task", "done", "move", "note", "duplicate") }
+        .mapNotNull { it.itemId }.distinct().take(5)
 
     private fun onMain(f: () -> Unit) {
         if (Looper.myLooper() == Looper.getMainLooper()) f() else main.post(f)

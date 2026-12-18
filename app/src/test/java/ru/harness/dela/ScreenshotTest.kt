@@ -120,7 +120,8 @@ class ScreenshotTest {
         ChatEntry("2", at(9, 40), "кружок по 3D-печати для 7 класса", "done", "idea", 7, "Кружок по 3D-печати для 7 класса", "Преподавание", null, "Преподавание"),
         ChatEntry("3", at(10, 5), "встреча с руководителем", "question", note = "Во сколько встреча?"),
         ChatEntry("4", at(11, 30), "заказать фильтр для воды", "done", "task", 22, "Заказать фильтр для воды", "Дом", null, "Дом", cancelled = true),
-        ChatEntry("5", at(12, 2), "позвонить в сервис насчёт стиралки", "pending")
+        ChatEntry("5", at(12, 2), "позвонить в сервис насчёт стиралки", "pending"),
+        ChatEntry("6", at(12, 10), "добавь к последнему делу: сначала купить батарейки", "done", "note", note = "📝 Заметка к «Купить батарейки и лампочку в коридор»: сначала купить батарейки")
     )
 
     @Composable
@@ -178,6 +179,7 @@ class ScreenshotTest {
     @Test fun now_dark() = shot("10-now-dark", dark = true) { now(sphere = "Учёба") }
     @Test fun chat_dark() = shot("11-chat-dark", dark = true) { chatTab(chat()) }
     @Test fun capture_locked() = shot("07e-capture-locked") { capture(CaptureController(), chat().take(1), locked = true) }
+    @Test fun chat_note() = shot("06g-chat-note") { chatTab(chat().takeLast(1)) }
     @Test fun chat_failed() = shot("06f-chat-failed") { chatTab(chat().take(1) + ChatEntry("8", at(12, 40), "очень длинная запись", "failed")) }
     @Test fun capture_dark() = shot("11b-capture-dark", dark = true) { capture(CaptureController(), chat().take(2)) }
     @Test fun ideas_dark() = shot("12-ideas-dark", dark = true) { frame(2) { IdeasContent(ideas, "", {}, null, {}, {}) } }

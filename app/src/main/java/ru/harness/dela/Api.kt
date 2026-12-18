@@ -163,9 +163,12 @@ class Api(private val context: Context) {
         key: String? = null,
         writtenAt: String? = null,
         noQuestions: Boolean = false,
-        asKind: String? = null
+        asKind: String? = null,
+        recent: List<Int> = emptyList()
     ): CaptureResult = withContext(Dispatchers.IO) {
         val body = JSONObject().put("text", text)
+        // Дела, записанные в чате выше: «последнее дело», «к нему» — про них.
+        if (recent.isNotEmpty()) body.put("recent", JSONArray(recent))
         if (asKind != null) body.put("as", asKind)
         if (key != null) body.put("key", key)
         if (writtenAt != null) body.put("writtenAt", writtenAt)
@@ -181,6 +184,8 @@ class Api(private val context: Context) {
             "done" -> "✅ Готово: ${o.getJSONObject("task").optString("title")}"
             "move" -> o.getJSONObject("task").let { t -> "↪ ${t.optString("title")}: ${t.optStringOrNull("due") ?: "без срока"}" }
             "duplicate" -> "Уже есть: ${o.getJSONObject("task").optString("title")}"
+            // Заметка дописана к делу (сервер, шаг 16 в harness-app).
+            "note" -> o.getJSONObject("task").let { t -> "📝 Заметка к «${t.optString("title")}»: ${t.optString("notes").lines().lastOrNull { it.isNotBlank() }.orEmpty()}" }
             else -> ""
         }
         CaptureResult(
