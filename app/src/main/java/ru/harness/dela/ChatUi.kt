@@ -106,7 +106,9 @@ fun ChatContent(
     // «к»: что видела модель. На экране блокировки — нет (там список дел).
     var ctxOf by remember { mutableStateOf(openContext?.let { id -> entries.firstOrNull { it.id == id } }) }
     val onContext: ((ChatEntry) -> Unit)? = if (readOnly) null else { e -> ctxOf = e }
-    ctxOf?.let { e -> ContextDialog(e) { ctxOf = null } }
+    // Окно открыто, а телефон заблокировали — закрыть: в запросе видны другие дела.
+    LaunchedEffect(readOnly) { if (readOnly) ctxOf = null }
+    ctxOf?.takeIf { !readOnly }?.let { e -> ContextDialog(e) { ctxOf = null } }
     // Новая запись или её ответ — прокрутить к концу.
     val last = entries.lastOrNull()
     LaunchedEffect(entries.size, last?.state) { if (entries.isNotEmpty()) listState.animateScrollToItem(entries.size - 1) }

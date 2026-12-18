@@ -59,7 +59,8 @@ data class ChatEntry(
         label = i.label, due = null, time = null, note = null, cancelled = cancelled, fallback = false
     )
 
-    fun withResult(r: CaptureResult): ChatEntry = withResultOnly(r).copy(ctx = r.context)
+    // Контекст — не больше 8 тыс. знаков: чат за день переписывается целиком при каждой правке.
+    fun withResult(r: CaptureResult): ChatEntry = withResultOnly(r).copy(ctx = r.context?.take(8000))
 
     private fun withResultOnly(r: CaptureResult): ChatEntry = when {
         r.kind == "unclear" -> copy(state = "question", note = r.question)
