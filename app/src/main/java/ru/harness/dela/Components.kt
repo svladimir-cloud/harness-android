@@ -10,6 +10,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -96,8 +97,9 @@ fun cardColor(): Color {
 fun DelaNavBar(tab: Int, onTab: (Int) -> Unit) {
     ShortNavigationBar {
         ShortNavigationBarItem(selected = tab == 0, onClick = { onTab(0) }, icon = { Icon(Icons.Filled.Home, null) }, label = { Text("Сейчас") })
-        ShortNavigationBarItem(selected = tab == 1, onClick = { onTab(1) }, icon = { Icon(Icons.Filled.Star, null) }, label = { Text("Идеи") })
-        ShortNavigationBarItem(selected = tab == 2, onClick = { onTab(2) }, icon = { Icon(Icons.Filled.Settings, null) }, label = { Text("Настройки") })
+        ShortNavigationBarItem(selected = tab == 1, onClick = { onTab(1) }, icon = { Icon(Icons.Filled.Edit, null) }, label = { Text("Запись") })
+        ShortNavigationBarItem(selected = tab == 2, onClick = { onTab(2) }, icon = { Icon(Icons.Filled.Star, null) }, label = { Text("Идеи") })
+        ShortNavigationBarItem(selected = tab == 3, onClick = { onTab(3) }, icon = { Icon(Icons.Filled.Settings, null) }, label = { Text("Настройки") })
     }
 }
 
@@ -110,7 +112,7 @@ fun AppFrame(tab: Int, onTab: (Int) -> Unit, snackbar: SnackbarHostState, fab: @
         floatingActionButton = fab,
         snackbarHost = { SnackbarHost(snackbar) },
         containerColor = MaterialTheme.colorScheme.surface
-    ) { p -> Box(Modifier.padding(p).fillMaxSize()) { content() } }
+    ) { p -> Box(Modifier.padding(p).consumeWindowInsets(p).fillMaxSize()) { content() } }
 }
 
 @Composable
@@ -214,7 +216,7 @@ fun TaskCard(
 
 @Composable
 fun SectionTitle(text: String, count: Int? = null, color: Color = MaterialTheme.colorScheme.onSurfaceVariant, modifier: Modifier = Modifier) {
-    Row(modifier.padding(top = 20.dp, bottom = 6.dp, start = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(modifier.padding(top = 28.dp, bottom = 10.dp, start = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(text, style = MaterialTheme.typography.titleMediumEmphasized, color = color)
         if (count != null) {
             Spacer(Modifier.width(8.dp))
@@ -297,9 +299,9 @@ fun SphereTile(sphere: String, count: Int, next: String, selected: Boolean, modi
         onClick = onClick,
         shape = RoundedCornerShape(if (selected) 32.dp else 20.dp),
         color = if (selected) c.secondaryContainer else sphereTint(sphere, null, 0.14f),
-        modifier = modifier.heightIn(min = 112.dp)
+        modifier = modifier.heightIn(min = 120.dp)
     ) {
-        Column(Modifier.padding(16.dp)) {
+        Column(Modifier.padding(horizontal = 16.dp, vertical = 20.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 SphereDot(sphere, size = 12.dp)
                 Spacer(Modifier.width(8.dp))

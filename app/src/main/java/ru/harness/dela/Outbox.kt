@@ -45,12 +45,17 @@ object Outbox {
 
     fun pendingCaptures(context: Context): List<String> = all(context).filter { it.type == "capture" }.map { it.text }
 
-    fun addCapture(context: Context, text: String, key: String = newKey(), writtenAt: String = Instant.now().toString(), choice: CaptureChoice? = null) {
+    // kick = false — запись ещё отправляется из окна: очередь — страховка на случай,
+    // если отправку оборвут (окно смахнули, процесс закрылся). Повтор с тем же ключом
+    // сервер не задваивает.
+    fun addCapture(context: Context, text: String, key: String = newKey(), writtenAt: String = Instant.now().toString(), asKind: String? = null, kick: Boolean = true) {
         val opts = JSONObject()
-        choice?.let { c -> opts.put("as", c.asKind); c.sphere?.let { opts.put("sphere", it) } }
-        synchronized(lock) { save(context, all(context) + Item(key, "capture", text, 0, opts.toString(), writtenAt)) }
-        SyncWorker.kick(context)
+        asKind?.let { opts.put("as", it) }
+        synchronized(lock) { save(context, all(context).filterNot { it.id == key } + Item(key, "capture", text, 0, opts.toString(), writtenAt)) }
+        if (kick) SyncWorker.kick(context)
     }
+
+    fun has(context: Context, id: String): Boolean = all(context).any { it.id == id }
 
     // Жалоба «Неудобно?»: теряться не должна, даже без сети.
     fun addFeedback(context: Context, text: String, screen: String) {
@@ -91,10 +96,12 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
                 when (item.type) {
                     "capture" -> {
                         val opts = runCatching { JSONObject(item.body) }.getOrDefault(JSONObject())
-                        api.capture(
+                        val r = api.capture(
                             item.text, sphere = opts.optStringOrNull("sphere"), key = item.id, writtenAt = item.writtenAt,
                             noQuestions = true, asKind = opts.optStringOrNull("as")
                         )
+                        // Карточка в чате — по тому же ключу.
+                        ChatLog.update(ctx, item.id) { it.withResult(r) }
                     }
                     "patch" -> api.patchRaw(item.taskId, JSONObject(item.body))
                     "feedback" -> api.feedback(item.text, item.body)
@@ -106,6 +113,7 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
                 // Сервер отказал (дело удалено и т. п.) — повторять бессмысленно.
                 Outbox.drop(ctx, item.id)
                 Usage.log(ctx, "outbox.dropped", "type" to item.type, "status" to (e as? ApiException)?.status)
+                if (item.type == "capture") ChatLog.update(ctx, item.id) { it.copy(state = "failed") }
             }
         }
         if (sent > 0) {
