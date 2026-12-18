@@ -242,6 +242,25 @@ class ScreenshotTest {
             }
         }
     }
+    // Два круга: модель попросила расписание, затем ответила; у каждого — токены и цена.
+    private val ctxRounds = org.json.JSONObject()
+        .put("model", "deepseek-flash").put("tokens", 5300).put("rub", 0.0069)
+        .put("rounds", org.json.JSONArray()
+            .put(org.json.JSONObject().put("prompt", "Открытые дела с теми же словами: не найдено\n\nСообщение владельца: «когда последняя пара по сетям?»").put("reply", "{\"kind\":\"lookup\",\"need\":\"schedule\",\"from\":\"2026-12-19\",\"to\":\"2026-12-31\",\"query\":\"сет\"}").put("tokens", 2100).put("rub", 0.0027))
+            .put(org.json.JSONObject().put("prompt", "Расписание, которое ты попросил (2026-12-19 — 2026-12-31, только «сет»):\nсб 26.12 12:05–13:35 — Безопасность сетей\n\nСообщение владельца: «когда последняя пара по сетям?»").put("reply", "{\"kind\":\"answer\",\"text\":\"Последняя пара по сетям — 26.12, 12:05–13:35.\"}").put("tokens", 3200).put("rub", 0.0042))).toString()
+    @Test fun chat_context_rounds() = shot("06j-chat-context-rounds") {
+        overScrim({ chatTab(edited()) }) {
+            Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = androidx.compose.ui.Alignment.Center) {
+                androidx.compose.material3.Surface(shape = androidx.compose.foundation.shape.RoundedCornerShape(28.dp), color = androidx.compose.material3.MaterialTheme.colorScheme.surfaceContainerHigh) {
+                    androidx.compose.foundation.layout.Column(Modifier.padding(24.dp)) {
+                        androidx.compose.material3.Text("Что видела модель", style = androidx.compose.material3.MaterialTheme.typography.headlineSmall)
+                        androidx.compose.foundation.layout.Spacer(Modifier.padding(top = 12.dp))
+                        ContextBody(ctxRounds)
+                    }
+                }
+            }
+        }
+    }
     @Test fun chat_failed() = shot("06f-chat-failed") { chatTab(chat().take(1) + ChatEntry("8", at(12, 40), "очень длинная запись", "failed")) }
     @Test fun capture_dark() = shot("11b-capture-dark", dark = true) { capture(CaptureController(), chat().take(2)) }
     @Test fun ideas_dark() = shot("12-ideas-dark", dark = true) { frame(2) { IdeasContent(ideas, "", {}, null, {}, {}) } }

@@ -62,6 +62,13 @@ class ParseTest {
     }
 
     @Test
+    fun contextCost() {
+        assertEquals("5 300 ток. · 0,69 коп.", costLabel(5300, 0.0069))
+        assertEquals("1 200 000 ток. · 1,56 ₽", costLabel(1_200_000, 1.5552))
+        assertNull(costLabel(null, null))
+    }
+
+    @Test
     fun repeatLabels() {
         assertEquals("каждый месяц", repeatLabel("month"))
         assertEquals("каждые 2 недели", repeatLabel("2week"))

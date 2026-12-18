@@ -59,9 +59,18 @@ data class ChatEntry(
         label = i.label, due = null, time = null, note = null, cancelled = cancelled, fallback = false
     )
 
-    // Контекст — не больше 8 тыс. знаков: чат за день переписывается целиком при каждой правке.
+    // Контекст — не больше 8 тыс. знаков на запрос: чат за день переписывается целиком при каждой
+    // правке. С кругами верхний prompt — копия последнего круга, его не храним.
     fun withResult(r: CaptureResult): ChatEntry = withResultOnly(r).copy(ctx = r.context?.let { c ->
-        runCatching { JSONObject(c).apply { put("prompt", optString("prompt").take(8000)) }.toString() }.getOrNull()
+        runCatching {
+            JSONObject(c).apply {
+                val rounds = optJSONArray("rounds")
+                if (rounds != null && rounds.length() > 0) {
+                    remove("prompt")
+                    for (i in 0 until rounds.length()) rounds.getJSONObject(i).let { it.put("prompt", it.optString("prompt").take(6000)) }
+                } else put("prompt", optString("prompt").take(8000))
+            }.toString()
+        }.getOrNull()
     })
 
     private fun withResultOnly(r: CaptureResult): ChatEntry = when {
