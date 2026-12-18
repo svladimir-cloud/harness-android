@@ -175,7 +175,7 @@ class ScreenshotTest {
     }
     @Test fun task_sheet_edit() = shot("02b-task-sheet-edit") {
         val t = busyDay().groups[1].items[0]
-        overScrim({ now() }) { BottomSheetSurface { TaskSheetContent(t, "overdue", recent, labels, {}, { _, _ -> }, {}, {}, repeat = true, initialTitle = "Проверить контрольные 10 и 11 класса") } }
+        overScrim({ now() }) { BottomSheetSurface { TaskSheetContent(t, "overdue", recent, labels, {}, { _, _ -> }, {}, {}, same = 3, initialTitle = "Проверить контрольные 10 и 11 класса") } }
     }
     // Повтор: одно и то же дело на несколько месяцев — видно просроченное и ближайшее, со значком.
     @Test fun now_repeats() = shot("01f-now-repeats") {
