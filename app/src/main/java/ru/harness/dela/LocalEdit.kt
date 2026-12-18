@@ -31,6 +31,8 @@ object LocalEdit {
             if (status == "done") o.put("doneToday", o.optInt("doneToday") + 1)
             return o.toString()
         }
+        if (body.has("title")) t.put("title", body.getString("title"))
+        if (body.has("notes")) t.put("notes", body.getString("notes"))
         if (body.has("due")) t.put("due", if (body.isNull("due")) JSONObject.NULL else body.getString("due"))
         if (body.has("time")) t.put("time", if (body.isNull("time")) JSONObject.NULL else body.getString("time"))
         if (body.has("sphere")) {
