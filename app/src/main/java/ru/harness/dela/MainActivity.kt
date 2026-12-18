@@ -39,6 +39,7 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
@@ -48,7 +49,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -94,73 +94,81 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+// Вкладки: 0 — «Сейчас», 1 — «Запись» (чат), 2 — «Идеи», 3 — «Настройки».
 @Composable
 fun AppRoot(resumeTick: Int) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var tab by remember { mutableStateOf(if (Prefs.configured(context)) 0 else 2) }
+    var tab by remember { mutableStateOf(if (Prefs.configured(context)) 0 else 3) }
     var feedbackOpen by remember { mutableStateOf(false) }
-    var captureOpen by remember { mutableStateOf(false) }
-    // Запись «Сейчас» и «Идеи» после неё обновляет открытый экран.
+    // Запись на «Сейчас» и «Идеях» видна после возврата на них.
     var reloadTick by remember { mutableIntStateOf(0) }
     val snackbar = remember { SnackbarHostState() }
     val capture = remember { CaptureController() }
-    val screen = listOf("now", "ideas", "settings")[tab]
+    val actions = remember { ChatActions(context) }
+    val screen = listOf("now", "chat", "ideas", "settings")[tab]
     var labels by remember { mutableStateOf(sphereLabels(Api(context))) }
 
     LaunchedEffect(tab) { Usage.log(context, "screen.$screen") }
     LaunchedEffect(resumeTick) {
+        ChatLog.load(context)
         runCatching { Api(context).spheres() }
         labels = sphereLabels(Api(context))
     }
     // После первой настройки сфер ещё нет — подтянуть при смене вкладки.
     LaunchedEffect(tab) {
+        if (tab != 1) reloadTick += 1
         if (labels.isEmpty()) {
             runCatching { Api(context).spheres() }
             labels = sphereLabels(Api(context))
         }
     }
+    val listen = rememberVoiceInput(capture, "app")
 
     AppFrame(
         tab = tab, onTab = { tab = it }, snackbar = snackbar,
         fab = {
-            if (tab != 2) CaptureFab {
-                // Пустая запись берёт вид вкладки: на «Идеях» — идея, на «Сейчас» — дело.
-                if (capture.text.isBlank() && capture.question == null) capture.choice = capture.choice.copy(idea = tab == 1)
+            if (tab == 0 || tab == 2) CaptureFab {
+                // С «Идей» — запись идеей, с «Сейчас» — пусть решит сервер.
+                if (capture.text.isBlank() && capture.question == null) capture.idea = tab == 2
                 Usage.log(context, "capture.open", "source" to "app")
-                captureOpen = true
+                tab = 1
+                capture.focusTick += 1
             }
         }
     ) {
         val onFeedback = { feedbackOpen = true }
         when (tab) {
             0 -> NowScreen(resumeTick + reloadTick, snackbar, labels, onFeedback)
-            1 -> IdeasScreen(resumeTick + reloadTick, snackbar, onFeedback)
+            1 -> ChatScreen(
+                ChatLog.entries, capture, Prefs.recentSpheres(context), labels, onFeedback,
+                onSend = { scope.launch { capture.send(context, "app") } },
+                onAction = { e, a -> scope.launch { actions.apply(e, a)?.let { snackbar.showSnackbar(it) } } },
+                onMic = listen
+            )
+            2 -> IdeasScreen(resumeTick + reloadTick, snackbar, onFeedback)
             else -> SettingsScreen(onSaved = { tab = 0 }, onFeedback = onFeedback)
         }
     }
 
-    val listen = rememberVoiceInput(capture, "app")
-    if (captureOpen) {
-        ModalBottomSheet(
-            onDismissRequest = { captureOpen = false },
-            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
-        ) {
-            Column(Modifier.padding(start = 20.dp, end = 20.dp, bottom = 20.dp).imePadding()) {
-                CaptureSheetContent(capture, Prefs.recentSpheres(context), labels, onSend = {
-                    scope.launch {
-                        val msg = capture.send(context, "app") ?: return@launch
-                        captureOpen = false
-                        reloadTick += 1
-                        snackbar.showSnackbar(msg)
-                    }
-                }, onMic = listen)
-            }
-        }
-    }
-
     if (feedbackOpen) FeedbackDialog(screen, snackbar) { feedbackOpen = false }
+}
+
+// Вкладка «Запись»: чат на весь экран. Без сети и Prefs — для скриншотов.
+@Composable
+fun ChatScreen(
+    entries: List<ChatEntry>, ctl: CaptureController, recent: List<String>, labels: List<String>, onFeedback: (() -> Unit)?,
+    onSend: () -> Unit, onAction: (ChatEntry, ChatActions.Action) -> Unit, onMic: (() -> Unit)?,
+    openEditor: Pair<String, CardEditor>? = null
+) {
+    Column(Modifier.fillMaxSize().padding(horizontal = 20.dp)) {
+        ScreenHeader("Запись", fullDate(java.time.LocalDate.now().toString()), onFeedback)
+        ChatContent(
+            entries, ctl, recent, labels, onSend, onAction,
+            modifier = Modifier.weight(1f).imePadding().padding(bottom = 16.dp),
+            onMic = onMic, openEditor = openEditor
+        )
+    }
 }
 
 // --- «Сейчас» -----------------------------------------------------------------

@@ -98,7 +98,7 @@ class ScreenshotTest {
 
     @Composable
     private fun frame(tab: Int = 0, content: @Composable () -> Unit) =
-        AppFrame(tab = tab, onTab = {}, snackbar = SnackbarHostState(), fab = { if (tab != 2) CaptureFab {} }, content = content)
+        AppFrame(tab = tab, onTab = {}, snackbar = SnackbarHostState(), fab = { if (tab == 0 || tab == 2) CaptureFab {} }, content = content)
 
     @Composable
     private fun now(data: NowData? = busyDay(), error: String? = null, pending: List<String> = emptyList(), sphere: String? = null, peekId: Int? = null, peek: androidx.compose.ui.unit.Dp = 120.dp) =
@@ -113,13 +113,27 @@ class ScreenshotTest {
         }
     }
 
+    // Чат записи за сегодня: дело, идея, вопрос, очередь без сети, отменённое.
+    private fun at(h: Int, m: Int) = today.atTime(h, m).atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
+    private fun chat() = listOf(
+        ChatEntry("1", at(9, 12), "купить батарейки и лампочку в коридор", "done", "task", 21, "Купить батарейки и лампочку в коридор", "Дом", null, "Дом", d(0)),
+        ChatEntry("2", at(9, 40), "кружок по 3D-печати для 7 класса", "done", "idea", 7, "Кружок по 3D-печати для 7 класса", "Преподавание", null, "Преподавание"),
+        ChatEntry("3", at(10, 5), "встреча с руководителем", "question", note = "Во сколько встреча?"),
+        ChatEntry("4", at(11, 30), "заказать фильтр для воды", "done", "task", 22, "Заказать фильтр для воды", "Дом", null, "Дом", cancelled = true),
+        ChatEntry("5", at(12, 2), "позвонить в сервис насчёт стиралки", "pending")
+    )
+
     @Composable
-    private fun capture(ctl: CaptureController, more: Boolean = false) = overScrim({ now() }) {
-        BottomSheetSurface { CaptureSheetContent(ctl, recent, labels, onSend = {}, initialMore = more, onMic = {}) }
+    private fun chatTab(entries: List<ChatEntry>, ctl: CaptureController = CaptureController(), open: Pair<String, CardEditor>? = null) =
+        frame(1) { ChatScreen(entries, ctl, recent, labels, {}, onSend = {}, onAction = { _, _ -> }, onMic = {}, openEditor = open) }
+
+    @Composable
+    private fun capture(ctl: CaptureController, entries: List<ChatEntry> = emptyList()) = overScrim({ now() }) {
+        BottomSheetSurface { ChatContent(entries, ctl, recent, labels, onSend = {}, onAction = { _, _ -> }, onMic = {}, maxListHeight = 380.dp) }
     }
 
     @Composable
-    private fun settings(cert: Boolean) = frame(2) {
+    private fun settings(cert: Boolean) = frame(3) {
         if (cert) SettingsContent("https://203.0.113.10", {}, "0123456789abcdef0123456789abcdef", {}, {}, null, true, "", {}, {}, "Файл выбран — введите пароль и нажмите «Сохранить»", "0.1.7", {}, {})
         else SettingsContent("", {}, "", {}, {}, null, false, "", {}, {}, null, "0.1.7", {}, {})
     }
@@ -139,18 +153,22 @@ class ScreenshotTest {
     }
 
     // --- Идеи
-    @Test fun ideas() = shot("05-ideas") { frame(1) { IdeasContent(ideas, "", {}, null, {}, {}) } }
-    @Test fun ideas_filtered() = shot("05b-ideas-sphere") { frame(1) { IdeasContent(ideas, "", {}, null, {}, {}, initialSphere = "Преподавание") } }
-    @Test fun ideas_empty() = shot("05c-ideas-empty") { frame(1) { IdeasContent(emptyList(), "", {}, null, {}, {}) } }
+    @Test fun ideas() = shot("05-ideas") { frame(2) { IdeasContent(ideas, "", {}, null, {}, {}) } }
+    @Test fun ideas_filtered() = shot("05b-ideas-sphere") { frame(2) { IdeasContent(ideas, "", {}, null, {}, {}, initialSphere = "Преподавание") } }
+    @Test fun ideas_empty() = shot("05c-ideas-empty") { frame(2) { IdeasContent(emptyList(), "", {}, null, {}, {}) } }
 
-    // --- Запись
-    @Test fun capture_typed() = shot("06-capture") { capture(CaptureController("купить батарейки и лампочку в коридор", CaptureChoice(sphere = "Дом"))) }
-    @Test fun capture_idea_more() = shot("06b-capture-idea-more") { capture(CaptureController("кружок по 3D-печати для 7 класса", CaptureChoice(idea = true)), more = true) }
-    @Test fun capture_question() = shot("07-capture-question") { capture(CaptureController("", question = "Во сколько встреча?")) }
-    @Test fun capture_voice_sending() = shot("06c-capture-voice-sending") { capture(CaptureController("Купить батарейки и лампочку в коридор").apply { busy = true }) }
-    @Test fun capture_listening() = shot("06e-capture-listening") { capture(CaptureController("Купить батарейки и").apply { listening = true }) }
-    @Test fun capture_voice_unavailable() = shot("06d-capture-voice-unavailable") { capture(CaptureController().apply { error = "Распознавание речи на телефоне недоступно — наберите текст" }) }
-    @Test fun capture_done() = shot("07b-capture-done") { capture(CaptureController().apply { result = "Записал: «Купить батарейки» · Дом · сегодня" }) }
+    // --- Запись: чат
+    @Test fun chat_empty() = shot("06-chat-empty") { chatTab(emptyList()) }
+    @Test fun chat_cards() = shot("06a-chat-cards") { chatTab(chat()) }
+    @Test fun chat_sphere_editor() = shot("06b-chat-sphere-editor") { chatTab(chat().take(1), open = "1" to CardEditor.Sphere) }
+    @Test fun chat_due_editor() = shot("06c-chat-due-editor") { chatTab(chat().take(1), open = "1" to CardEditor.Due) }
+    @Test fun chat_text_editor() = shot("06d-chat-text-editor") { chatTab(chat().take(2), open = "2" to CardEditor.Text) }
+    @Test fun chat_sending() = shot("06e-chat-sending") { chatTab(chat().take(1) + ChatEntry("9", at(12, 30), "переделать графики к статье к пятнице", "sending")) }
+    @Test fun capture_typed() = shot("07-capture") { capture(CaptureController("купить батарейки и лампочку в коридор"), chat().take(2)) }
+    @Test fun capture_idea() = shot("07a-capture-idea") { capture(CaptureController("кружок по 3D-печати", idea = true)) }
+    @Test fun capture_question() = shot("07b-capture-question") { capture(CaptureController().apply { question = "Во сколько встреча?" }, chat().drop(2).take(1)) }
+    @Test fun capture_listening() = shot("07c-capture-listening") { capture(CaptureController("Купить батарейки и").apply { listening = true }) }
+    @Test fun capture_voice_unavailable() = shot("07d-capture-voice-unavailable") { capture(CaptureController().apply { error = "Распознавание речи на телефоне недоступно — наберите текст" }) }
 
     // --- Настройки
     @Test fun settings_first_run() = shot("08-settings-empty") { settings(false) }
@@ -158,8 +176,9 @@ class ScreenshotTest {
 
     // --- Тёмная тема и цвет из обоев
     @Test fun now_dark() = shot("10-now-dark", dark = true) { now(sphere = "Учёба") }
-    @Test fun capture_dark() = shot("11-capture-dark", dark = true) { capture(CaptureController("", CaptureChoice())) }
-    @Test fun ideas_dark() = shot("12-ideas-dark", dark = true) { frame(1) { IdeasContent(ideas, "", {}, null, {}, {}) } }
+    @Test fun chat_dark() = shot("11-chat-dark", dark = true) { chatTab(chat()) }
+    @Test fun capture_dark() = shot("11b-capture-dark", dark = true) { capture(CaptureController(), chat().take(2)) }
+    @Test fun ideas_dark() = shot("12-ideas-dark", dark = true) { frame(2) { IdeasContent(ideas, "", {}, null, {}, {}) } }
     @Test fun settings_dark() = shot("13-settings-dark", dark = true) { settings(true) }
     @Test fun task_sheet_dark() = shot("14-task-sheet-dark", dark = true) {
         val t = busyDay().groups[1].items[0]

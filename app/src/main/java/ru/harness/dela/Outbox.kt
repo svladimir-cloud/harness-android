@@ -45,9 +45,9 @@ object Outbox {
 
     fun pendingCaptures(context: Context): List<String> = all(context).filter { it.type == "capture" }.map { it.text }
 
-    fun addCapture(context: Context, text: String, key: String = newKey(), writtenAt: String = Instant.now().toString(), choice: CaptureChoice? = null) {
+    fun addCapture(context: Context, text: String, key: String = newKey(), writtenAt: String = Instant.now().toString(), asKind: String? = null) {
         val opts = JSONObject()
-        choice?.let { c -> opts.put("as", c.asKind); c.sphere?.let { opts.put("sphere", it) } }
+        asKind?.let { opts.put("as", it) }
         synchronized(lock) { save(context, all(context) + Item(key, "capture", text, 0, opts.toString(), writtenAt)) }
         SyncWorker.kick(context)
     }
@@ -91,10 +91,12 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
                 when (item.type) {
                     "capture" -> {
                         val opts = runCatching { JSONObject(item.body) }.getOrDefault(JSONObject())
-                        api.capture(
+                        val r = api.capture(
                             item.text, sphere = opts.optStringOrNull("sphere"), key = item.id, writtenAt = item.writtenAt,
                             noQuestions = true, asKind = opts.optStringOrNull("as")
                         )
+                        // Карточка в чате — по тому же ключу.
+                        ChatLog.update(ctx, item.id) { it.withResult(r) }
                     }
                     "patch" -> api.patchRaw(item.taskId, JSONObject(item.body))
                     "feedback" -> api.feedback(item.text, item.body)

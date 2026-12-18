@@ -36,7 +36,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 // Быстрый ввод поверх всего (виджет, ярлык, «Поделиться», голосовой помощник): лист
@@ -109,7 +108,8 @@ private fun CaptureFromIntent(activity: ComponentActivity, intent: Intent?, rene
     }
     val labels = remember { sphereLabels(Api(activity)) }
     val recent = remember { Prefs.recentSpheres(activity) }
-    val ctl = remember { CaptureController(shared, CaptureChoice(idea = asIdea)) }
+    val ctl = remember { CaptureController(shared, idea = asIdea) }
+    LaunchedEffect(Unit) { ChatLog.load(activity) }
     CaptureScreen(ctl, recent, labels, source, voice) { activity.finish() }
 }
 
@@ -117,13 +117,12 @@ private fun CaptureFromIntent(activity: ComponentActivity, intent: Intent?, rene
 fun CaptureScreen(ctl: CaptureController, recent: List<String>, labels: List<String>, source: String, voice: Boolean, onClose: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val send: () -> Unit = {
-        scope.launch {
-            val msg = ctl.send(context, source) ?: return@launch
-            ctl.result = msg
-            delay(1400)
-            onClose()
-        }
+    // Окно не закрывается после записи: карточку можно сразу поправить. Закрыть —
+    // смахнуть вниз или нажать на затемнение.
+    val send: () -> Unit = { scope.launch { ctl.send(context, source) } }
+    val actions = remember { ChatActions(context) }
+    val onAction: (ChatEntry, ChatActions.Action) -> Unit = { e, a ->
+        scope.launch { ctl.error = actions.apply(e, a) }
     }
     // Первое распознавание при голосовом запуске — сразу в отправку. Ничего не
     // услышано или остановлено — окно остаётся, открывается клавиатура: так зовут и
@@ -164,7 +163,7 @@ fun CaptureScreen(ctl: CaptureController, recent: List<String>, labels: List<Str
                     }
                 )
         ) {
-            CaptureSheetContent(ctl, recent, labels, onSend = send, autoFocus = !voice, onMic = listen)
+            ChatContent(ChatLog.entries, ctl, recent, labels, onSend = send, onAction = onAction, onMic = listen, autoFocus = !voice, maxListHeight = 380.dp)
         }
     }
 }

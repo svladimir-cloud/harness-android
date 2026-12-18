@@ -62,10 +62,17 @@ data class NowData(val today: String, val groups: List<Group>, val events: List<
     }
 }
 
-data class Idea(val id: Int, val text: String, val sphere: String, val tag: String?, val label: String)
+data class Idea(val id: Int, val text: String, val sphere: String, val tag: String?, val label: String) {
+    companion object {
+        fun from(i: JSONObject) = Idea(i.getInt("id"), i.optString("text"), i.optString("sphere"), i.optStringOrNull("tag"), i.optString("label"))
+    }
+}
 
-// Ответ быстрого ввода: что записалось, или вопрос.
-data class CaptureResult(val kind: String, val summary: String, val question: String?, val clarify: String?, val taskId: Int?, val fallback: Boolean)
+// Ответ быстрого ввода: что записалось (дело или идея — целиком, для карточки чата), или вопрос.
+data class CaptureResult(
+    val kind: String, val summary: String, val question: String?, val clarify: String?, val taskId: Int?, val fallback: Boolean,
+    val task: Task? = null, val idea: Idea? = null
+)
 
 class ApiException(message: String, val status: Int = 0) : Exception(message)
 
@@ -182,7 +189,9 @@ class Api(private val context: Context) {
             question = o.optStringOrNull("question"),
             clarify = o.optStringOrNull("clarify"),
             taskId = o.optJSONObject("task")?.optInt("id"),
-            fallback = o.optBoolean("fallback")
+            fallback = o.optBoolean("fallback"),
+            task = o.optJSONObject("task")?.let { runCatching { Task.from(it) }.getOrNull() },
+            idea = o.optJSONObject("idea")?.let { runCatching { Idea.from(it) }.getOrNull() }
         )
     }
 
@@ -196,10 +205,23 @@ class Api(private val context: Context) {
     fun cachedIdeas(): List<Idea> = runCatching { parseIdeas(JSONArray(Prefs.plain(context).getString("ideas", "[]"))) }.getOrDefault(emptyList())
 
     private fun parseIdeas(items: JSONArray): List<Idea> =
-        items.map { i -> Idea(i.getInt("id"), i.optString("text"), i.optString("sphere"), i.optStringOrNull("tag"), i.optString("label")) }
+        items.map { Idea.from(it) }
 
     suspend fun archiveIdea(id: Int) = withContext(Dispatchers.IO) {
         request("PATCH", "/ideas/$id", JSONObject().put("status", "archived"))
+    }
+
+    // Карточка чата: правка идеи (text, sphere, status: open/deleted) — сервер с шага 15.
+    suspend fun patchIdea(id: Int, body: JSONObject): Idea = withContext(Dispatchers.IO) {
+        Idea.from(request("PATCH", "/ideas/$id", body).getJSONObject("idea"))
+    }
+
+    suspend fun createIdea(text: String, sphere: String?): Idea = withContext(Dispatchers.IO) {
+        Idea.from(request("POST", "/ideas", JSONObject().put("text", text).apply { sphere?.let { put("sphere", it) } }).getJSONObject("idea"))
+    }
+
+    suspend fun createTask(title: String, sphere: String?): Task = withContext(Dispatchers.IO) {
+        Task.from(request("POST", "/tasks", JSONObject().put("title", title).apply { sphere?.let { put("sphere", it) } }).getJSONObject("task"))
     }
 
     suspend fun feedback(text: String, screen: String) = withContext(Dispatchers.IO) {

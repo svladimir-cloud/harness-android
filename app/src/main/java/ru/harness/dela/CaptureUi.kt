@@ -1,127 +1,75 @@
-@file:OptIn(ExperimentalMaterial3ExpressiveApi::class, ExperimentalLayoutApi::class)
-
 package ru.harness.dela
 
 import android.content.Context
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Send
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.KeyboardArrowUp
-import androidx.compose.material3.ButtonGroupDefaults
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.FilledIconButton
-import androidx.compose.material3.FilledTonalIconButton
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.Icon
-import androidx.compose.material3.LoadingIndicator
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextField
-import androidx.compose.material3.TextFieldDefaults
-import androidx.compose.material3.ToggleButton
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.platform.LocalSoftwareKeyboardController
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.KeyboardCapitalization
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
 import ru.harness.dela.widget.RefreshWorker
+import java.time.Instant
 
-// Настройки записи, которые владелец может задать сам (иначе решает сервер):
-// идея или дело, сфера — одним касанием.
-data class CaptureChoice(val idea: Boolean = false, val sphere: String? = null) {
-    val asKind: String? get() = if (idea) "idea" else "task"
-}
-
-fun captureHint(choice: CaptureChoice): String =
-    "Запишу как: ${if (choice.idea) "идея" else "дело"} · ${choice.sphere ?: "сферу определю сам"}"
-
-// Состояние и отправка записи — общие для окна поверх всего (виджет, ярлык,
-// «Поделиться») и листа в приложении.
-class CaptureController(initial: String = "", choice: CaptureChoice = CaptureChoice(), question: String? = null) {
+// Поле ввода чата записи — общее для вкладки «Запись» и окна быстрой записи
+// (виджет, ярлык, «Поделиться», голосовой помощник). Над полем ничего не
+// выбирается: разбирает сервер, поправить — в карточке (Chat.kt).
+class CaptureController(initial: String = "", idea: Boolean = false) {
     var text by mutableStateOf(initial)
-    var choice by mutableStateOf(choice)
     var busy by mutableStateOf(false)
-    var question by mutableStateOf(question)
+    // Кнопка «💡 Идея» виджета: эта запись — идеей, без разбора дела.
+    var idea by mutableStateOf(idea)
+    // Сервер переспросил: ответ уйдёт с clarify.
+    var question by mutableStateOf<String?>(null)
     var clarify by mutableStateOf<String?>(null)
     var error by mutableStateOf<String?>(null)
-    var result by mutableStateOf<String?>(null)
     // Идёт распознавание речи: текст в поле обновляется по ходу.
     var listening by mutableStateOf(false)
-    // Увеличить — поле получит фокус и откроется клавиатура (голосом ничего не сказано).
+    // Увеличить — поле получит фокус и откроется клавиатура.
     var focusTick by mutableIntStateOf(0)
 
-    private fun reset() {
-        text = ""; question = null; clarify = null; choice = CaptureChoice()
-    }
-
-    // Итог для показа (записано или сохранено на телефоне); null — окно остаётся
-    // открытым: сервер задал вопрос или не принял запись.
-    suspend fun send(context: Context, source: String): String? {
+    // Отправить: запись сразу появляется в чате, ответ сервера превращает её в
+    // карточку. Без сети — в очередь телефона (карточка — когда уйдёт). Ошибка
+    // сервера — текст возвращается в поле. true — запись принята.
+    suspend fun send(context: Context, source: String): Boolean {
         val t = text.trim()
-        if (t.isEmpty() || busy) return null
+        if (t.isEmpty() || busy) return false
         busy = true
         error = null
         val started = System.currentTimeMillis()
         // Ключ и время записи — до первой попытки: без сети запись уйдёт позже с ними же.
         val key = Outbox.newKey()
-        val writtenAt = java.time.Instant.now().toString()
-        val sent = choice
+        val writtenAt = Instant.now().toString()
+        val asKind = if (idea) "idea" else null
+        val wasClarify = clarify
+        ChatLog.add(context, ChatEntry(key, System.currentTimeMillis(), t, "sending"))
+        text = ""
         try {
-            val r = Api(context).capture(t, clarify, sphere = sent.sphere, key = key, writtenAt = writtenAt, asKind = sent.asKind)
-            Usage.log(context, "capture.sent", "source" to source, "idea" to sent.idea, "sphere_set" to (sent.sphere != null), "kind" to r.kind, "ms" to (System.currentTimeMillis() - started), "fallback" to r.fallback, "clarified" to (clarify != null))
+            val r = Api(context).capture(t, wasClarify, key = key, writtenAt = writtenAt, asKind = asKind)
+            Usage.log(context, "capture.sent", "source" to source, "idea" to idea, "kind" to r.kind, "ms" to (System.currentTimeMillis() - started), "fallback" to r.fallback, "clarified" to (wasClarify != null), "chat" to true)
+            ChatLog.update(context, key) { it.withResult(r) }
             if (r.kind == "unclear") {
                 question = r.question
                 clarify = r.clarify
-                text = ""
-                return null
+            } else {
+                question = null; clarify = null; idea = false
+                r.task?.let { Prefs.rememberSphere(context, it.label) }
             }
-            sent.sphere?.let { Prefs.rememberSphere(context, it) }
-            reset()
             RefreshWorker.refreshNow(context)
-            return r.summary + if (r.fallback) " (не разобрано — поправьте сферу)" else ""
+            return true
         } catch (e: Exception) {
             if (Outbox.isOffline(e)) {
                 // Без сети — запись на телефоне, уйдёт сама.
-                Outbox.addCapture(context, clarify?.let { "$it\nУточнение: $t" } ?: t, key, writtenAt, sent)
-                Usage.log(context, "capture.queued", "source" to source)
-                sent.sphere?.let { Prefs.rememberSphere(context, it) }
-                reset()
+                Outbox.addCapture(context, wasClarify?.let { "$it\nУточнение: $t" } ?: t, key, writtenAt, asKind)
+                Usage.log(context, "capture.queued", "source" to source, "chat" to true)
+                ChatLog.update(context, key) { it.copy(state = "pending") }
+                question = null; clarify = null; idea = false
                 RefreshWorker.refreshWidget(context)
-                return "Сохранено на телефоне — отправлю, когда появится сеть"
+                return true
             }
-            Usage.log(context, "capture.error", "source" to source)
+            Usage.log(context, "capture.error", "source" to source, "chat" to true)
+            ChatLog.remove(context, key)
+            text = t
             // На экране блокировки — без подробностей соединения (адрес, сертификат).
             error = if (isLocked(context)) "Не удалось отправить — разблокируйте телефон и попробуйте ещё раз" else e.message ?: "Не удалось отправить"
-            return null
+            return false
         } finally {
             busy = false
         }
@@ -130,126 +78,3 @@ class CaptureController(initial: String = "", choice: CaptureChoice = CaptureCho
 
 fun appendSpoken(current: String, spoken: String): String =
     if (current.isBlank()) spoken.trim().replaceFirstChar { it.uppercase() } else "${current.trimEnd()} ${spoken.trim()}"
-
-@Composable
-fun KindToggle(idea: Boolean, onChange: (Boolean) -> Unit, modifier: Modifier = Modifier) {
-    Row(modifier, horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween)) {
-        ToggleButton(
-            checked = !idea, onCheckedChange = { onChange(false) }, shapes = ButtonGroupDefaults.connectedLeadingButtonShapes(),
-            modifier = Modifier.weight(1f).heightIn(min = 48.dp)
-        ) { Icon(Icons.Filled.Check, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text("Дело") }
-        ToggleButton(
-            checked = idea, onCheckedChange = { onChange(true) }, shapes = ButtonGroupDefaults.connectedTrailingButtonShapes(),
-            modifier = Modifier.weight(1f).heightIn(min = 48.dp)
-        ) { Icon(LightbulbIcon, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text("Идея") }
-    }
-}
-
-// Окно записи: Дело/Идея, крупный текст, сферы плитками 2×2 (три последние и
-// «Ещё сферы»), большая кнопка отправки.
-@Composable
-fun CaptureSheetContent(
-    ctl: CaptureController, recent: List<String>, all: List<String>,
-    onSend: () -> Unit, initialMore: Boolean = false, autoFocus: Boolean = true,
-    onMic: (() -> Unit)? = null
-) {
-    val c = MaterialTheme.colorScheme
-    var more by remember { mutableStateOf(initialMore) }
-    val focus = remember { FocusRequester() }
-    val keyboard = LocalSoftwareKeyboardController.current
-    if (autoFocus) LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
-    LaunchedEffect(ctl.focusTick) {
-        if (ctl.focusTick > 0) {
-            runCatching { focus.requestFocus() }
-            keyboard?.show()
-        }
-    }
-
-    ctl.result?.let { r ->
-        Row(Modifier.padding(vertical = 24.dp), verticalAlignment = Alignment.CenterVertically) {
-            Surface(color = c.primaryContainer, shape = CircleShape, modifier = Modifier.size(48.dp)) {
-                Icon(Icons.Filled.Check, null, Modifier.padding(12.dp), tint = c.onPrimaryContainer)
-            }
-            Spacer(Modifier.width(16.dp))
-            Text(r, style = MaterialTheme.typography.titleMedium)
-        }
-        return
-    }
-
-    Column {
-        val question = ctl.question
-        if (question == null) KindToggle(ctl.choice.idea, { ctl.choice = ctl.choice.copy(idea = it) }, Modifier.fillMaxWidth())
-        else Surface(color = c.tertiaryContainer, shape = RoundedCornerShape(20.dp), modifier = Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(16.dp)) {
-                Text("Уточните", style = MaterialTheme.typography.labelLarge, color = c.onTertiaryContainer)
-                Text(question, style = MaterialTheme.typography.titleMedium, color = c.onTertiaryContainer)
-            }
-        }
-        TextField(
-            value = ctl.text, onValueChange = { ctl.text = it },
-            modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp).focusRequester(focus),
-            placeholder = { Text(if (question != null) "Ответ" else if (ctl.choice.idea) "Идея…" else "Что сделать?", style = MaterialTheme.typography.headlineSmall) },
-            textStyle = MaterialTheme.typography.headlineSmall, minLines = 2, maxLines = 5,
-            colors = TextFieldDefaults.colors(
-                focusedContainerColor = Color.Transparent, unfocusedContainerColor = Color.Transparent,
-                focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent
-            ),
-            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Send),
-            keyboardActions = KeyboardActions(onSend = { onSend() })
-        )
-        if (question == null) {
-            Text("Сфера", style = MaterialTheme.typography.labelLarge, color = c.onSurfaceVariant, modifier = Modifier.padding(start = 4.dp, bottom = 8.dp))
-            val shown = shownSpheres(ctl.choice.sphere, recent, all)
-            val others = all.filter { it !in shown }
-            val tiles: List<String?> = shown + if (others.isNotEmpty()) listOf(null) else emptyList()
-            tiles.chunked(2).forEach { pair ->
-                Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    for (l in pair) {
-                        val sel = l != null && ctl.choice.sphere == l
-                        Surface(
-                            onClick = { if (l == null) more = !more else ctl.choice = ctl.choice.copy(sphere = if (sel) null else l) },
-                            shape = RoundedCornerShape(if (sel) 28.dp else 16.dp),
-                            color = if (sel) c.secondaryContainer else if (l == null) c.surfaceContainerHighest else sphereTint(l, null, 0.14f),
-                            modifier = Modifier.weight(1f).heightIn(min = 56.dp)
-                        ) {
-                            Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                                if (l != null) { SphereDot(l, size = 12.dp); Spacer(Modifier.width(10.dp)) }
-                                Text(l ?: "Ещё сферы", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                if (sel) Icon(Icons.Filled.Check, null, Modifier.size(18.dp))
-                                if (l == null) Icon(if (more) Icons.Filled.KeyboardArrowUp else Icons.Filled.KeyboardArrowDown, null, Modifier.size(18.dp))
-                            }
-                        }
-                    }
-                    if (pair.size == 1) Spacer(Modifier.weight(1f))
-                }
-            }
-            if (more) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                for (l in others) FilterChip(selected = false, onClick = { more = false; ctl.choice = ctl.choice.copy(sphere = l) }, label = { Text(l) }, leadingIcon = { SphereDot(l) })
-            }
-        }
-        ctl.error?.let { Text(it, color = c.error, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 8.dp, start = 4.dp)) }
-        Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                if (ctl.listening) "Слушаю… говорите" else if (question != null) "Ответ уточнит запись" else captureHint(ctl.choice),
-                style = if (ctl.listening) MaterialTheme.typography.titleSmall else MaterialTheme.typography.bodySmall,
-                color = if (ctl.listening) c.primary else c.onSurfaceVariant, modifier = Modifier.weight(1f).padding(start = 4.dp, end = 8.dp)
-            )
-            if (ctl.busy) LoadingIndicator(Modifier.size(64.dp))
-            else {
-                if (onMic != null) {
-                    if (ctl.listening) FilledIconButton(
-                        onClick = onMic, shape = RoundedCornerShape(32.dp), modifier = Modifier.size(64.dp)
-                    ) { Icon(MicIcon, "Остановить") }
-                    else FilledTonalIconButton(
-                        onClick = onMic, shape = RoundedCornerShape(24.dp), modifier = Modifier.size(64.dp)
-                    ) { Icon(MicIcon, "Сказать голосом") }
-                    Spacer(Modifier.width(8.dp))
-                }
-                FilledIconButton(
-                onClick = onSend, enabled = ctl.text.isNotBlank() && !ctl.listening,
-                shape = RoundedCornerShape(24.dp), modifier = Modifier.size(width = 80.dp, height = 64.dp)
-            ) { Icon(Icons.AutoMirrored.Filled.Send, "Записать") }
-            }
-        }
-    }
-}
