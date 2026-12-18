@@ -58,7 +58,7 @@ fun sphereColorRows(spheres: JSONObject?): List<SphereColorRow> {
 
 private fun row(sphere: String, sub: String?): SphereColorRow {
     val key = SphereColors.key(sphere, sub)
-    return SphereColorRow(key, sub ?: sphere, sub != null, SphereColors.argb(sphere, sub), key in SphereColors.custom)
+    return SphereColorRow(key, sub ?: sphere, sub != null, SphereColors.argb(sphere, sub), SphereColors.isCustom(key))
 }
 
 @OptIn(ExperimentalLayoutApi::class)
