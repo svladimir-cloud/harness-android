@@ -262,6 +262,31 @@ class ScreenshotTest {
             }
         }
     }
+    // Вкладка «День»: события, дела со временем, повторение, сделанное, линия «сейчас».
+    private fun at(day: String, h: Int, m: Int = 0): Long =
+        java.time.LocalDate.parse(day).atTime(h, m).atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
+    private fun dayCal(day: String) = DayCal(
+        events = listOf(
+            Event("ИИИБ-21 лек", at(day, 9, 0), at(day, 10, 30), false, "Учёба", null, "ауд. 305", "Дисциплина: Безопасность сетей", "Учёба"),
+            Event("Урок, 9 класс", at(day, 12, 5), at(day, 12, 50), false, "Преподавание", "Гимназия", label = "Гимназия"),
+            Event("Созвон по проекту", at(day, 12, 30), at(day, 13, 30), false, "Работа", null, label = "Работа"),
+            Event("Каникулы", at(day, 0), at(day, 0) + 86_400_000, true, null, null)
+        ),
+        repeats = listOf(RepeatV("Полить цветы", "Дом", null, "20:00", 9)),
+        done = listOf(task(30, "Позвонить в сервис", "Дом", day, "11:00").copy(status = "done")),
+        loaded = true
+    )
+    @Test fun day_tab() = shot("19-day") {
+        val day = today.toString()
+        frame(4) {
+            DayContent(day, day, busyDay().groups.flatMap { it.items }.filter { it.due == day }, dayCal(day), null, 15 * 60 + 40,
+                {}, {}, {}, {}, {}, {})
+        }
+    }
+    @Test fun day_tab_dark() = shot("19b-day-dark", dark = true) {
+        val day = today.toString()
+        frame(4) { DayContent(day, day, busyDay().groups.flatMap { it.items }.filter { it.due == day }, dayCal(day), null, 15 * 60 + 40, {}, {}, {}, {}, {}, {}) }
+    }
     // Карточка мероприятия: нажатие на событие под заголовком «Сейчас».
     @Test fun event_sheet() = shot("05l-event-sheet") {
         val e = Event("ИИИБ-21 лек", System.currentTimeMillis() + 3_600_000, System.currentTimeMillis() + 9_000_000, false, "Учёба", null,

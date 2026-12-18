@@ -95,7 +95,7 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-// Вкладки: 0 — «Сейчас», 1 — «Запись» (чат), 2 — «Идеи», 3 — «Настройки».
+// Вкладки: 0 — «Сейчас», 1 — «Запись» (чат), 2 — «Идеи», 3 — «Настройки», 4 — «День» (в меню — вторым).
 @Composable
 fun AppRoot(resumeTick: Int) {
     val context = LocalContext.current
@@ -107,7 +107,7 @@ fun AppRoot(resumeTick: Int) {
     val snackbar = remember { SnackbarHostState() }
     val capture = remember { CaptureController() }
     val actions = remember { ChatActions(context) }
-    val screen = listOf("now", "chat", "ideas", "settings")[tab]
+    val screen = listOf("now", "chat", "ideas", "settings", "day")[tab]
     var labels by remember { mutableStateOf(sphereLabels(Api(context))) }
 
     LaunchedEffect(tab) { Usage.log(context, "screen.$screen") }
@@ -132,7 +132,7 @@ fun AppRoot(resumeTick: Int) {
     AppFrame(
         tab = tab, onTab = { tab = it }, snackbar = snackbar,
         fab = {
-            if (tab == 0 || tab == 2) CaptureFab {
+            if (tab == 0 || tab == 2 || tab == 4) CaptureFab {
                 // С «Идей» — запись идеей, с «Сейчас» — пусть решит сервер.
                 if (capture.text.isBlank() && capture.question == null) capture.idea = tab == 2
                 Usage.log(context, "capture.open", "source" to "app")
@@ -151,6 +151,7 @@ fun AppRoot(resumeTick: Int) {
                 onMic = listen
             )
             2 -> IdeasScreen(resumeTick + reloadTick, snackbar, onFeedback)
+            4 -> NowScreen(resumeTick + reloadTick, snackbar, labels, onFeedback, dayMode = true)
             else -> SettingsScreen(onSaved = { tab = 0 }, onFeedback = onFeedback)
         }
     }
@@ -179,7 +180,7 @@ fun ChatScreen(
 // --- «Сейчас» -----------------------------------------------------------------
 
 @Composable
-fun NowScreen(resumeTick: Int, snackbar: SnackbarHostState, labels: List<String>, onFeedback: () -> Unit) {
+fun NowScreen(resumeTick: Int, snackbar: SnackbarHostState, labels: List<String>, onFeedback: () -> Unit, dayMode: Boolean = false) {
     val context = LocalContext.current
     val api = remember { Api(context) }
     val scope = rememberCoroutineScope()
@@ -188,8 +189,24 @@ fun NowScreen(resumeTick: Int, snackbar: SnackbarHostState, labels: List<String>
     var error by remember { mutableStateOf<String?>(null) }
     var pending by remember { mutableStateOf(Outbox.pendingCaptures(context)) }
     var open by remember { mutableStateOf<Pair<Task, String>?>(null) }
+    // «День»: выбранный день и его календарь (события, повторения, сделанное).
+    var day by remember { mutableStateOf(java.time.LocalDate.now().toString()) }
+    var cal by remember { mutableStateOf<DayCal?>(null) }
+    var calError by remember { mutableStateOf<String?>(null) }
+
+    suspend fun loadDay() {
+        if (!dayMode) return
+        val d = day
+        try {
+            val r = api.day(d)
+            if (d == day) { cal = r; calError = if (r.loaded) null else "Календарь ещё не загружен на сервере — видны только дела" }
+        } catch (e: Exception) {
+            if (d == day) calError = if (Outbox.isOffline(e)) "Нет сети — календарь не обновился" else (e.message ?: "Календарь не загрузился")
+        }
+    }
 
     suspend fun load() {
+        loadDay()
         loading = true
         val started = System.currentTimeMillis()
         try {
@@ -311,8 +328,25 @@ fun NowScreen(resumeTick: Int, snackbar: SnackbarHostState, labels: List<String>
         onEvent = { e -> openEvent = e; Usage.log(context, "event.open") }
     )
 
+    LaunchedEffect(day) { if (dayMode) { cal = null; loadDay() } }
     val groupPrefs = remember { Prefs.plain(context) }
-    NowContent(
+    if (dayMode) {
+        val todayStr = java.time.LocalDate.now().toString()
+        // Линия «сейчас» сдвигается раз в минуту и на открытом экране.
+        var nowMin by remember { mutableIntStateOf(java.time.LocalTime.now().let { it.hour * 60 + it.minute }) }
+        LaunchedEffect(Unit) { while (true) { kotlinx.coroutines.delay(30_000); nowMin = java.time.LocalTime.now().let { it.hour * 60 + it.minute } } }
+        DayContent(
+            day = day, today = todayStr,
+            tasks = data?.groups?.flatMap { it.items }?.filter { it.due == day }.orEmpty(),
+            cal = cal, error = calError ?: error, nowMinutes = nowMin,
+            onShift = { n -> day = java.time.LocalDate.parse(day).plusDays(n.toLong()).toString(); Usage.log(context, "day.shift", "by" to n) },
+            onToday = { day = todayStr; Usage.log(context, "day.today") },
+            onTask = { t -> open = t to "day"; Usage.log(context, "task.open", "group" to "day") },
+            onDone = { t -> actions.onDone(t) },
+            onEvent = { e -> openEvent = e; Usage.log(context, "event.open") },
+            onFeedback = onFeedback
+        )
+    } else NowContent(
         data = data, loading = loading, error = error, actions = actions, onFeedback = onFeedback, pending = pending,
         openGroups = remember { groupPrefs.getStringSet("open_groups", null)?.toSet() ?: setOf("today") },
         onGroup = { key, isOpen ->

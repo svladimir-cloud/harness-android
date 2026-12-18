@@ -54,7 +54,29 @@ data class Group(val key: String, val title: String, val items: List<Task>)
 data class Event(
     val title: String, val start: Long, val end: Long, val allDay: Boolean, val sphere: String?, val sub: String?,
     val location: String = "", val description: String = "", val label: String? = null
-)
+) {
+    companion object {
+        fun from(e: JSONObject) = Event(e.optString("title"), e.optLong("start"), e.optLong("end"), e.optBoolean("allDay"), e.optStringOrNull("sphere"), e.optStringOrNull("sub"),
+            e.optString("location"), e.optString("description"), e.optStringOrNull("label"))
+    }
+}
+
+// Будущее повторение серии, ещё не ставшее делом (для «Дня»).
+data class RepeatV(val title: String, val sphere: String, val sub: String?, val time: String?, val taskId: Int?)
+
+// Один день календаря: события, будущие повторения и сделанное (GET /calendar?days=1).
+data class DayCal(val events: List<Event>, val repeats: List<RepeatV>, val done: List<Task>, val loaded: Boolean) {
+    companion object {
+        fun parse(o: JSONObject) = DayCal(
+            (o.optJSONArray("events") ?: JSONArray()).map { Event.from(it) },
+            (o.optJSONArray("repeats") ?: JSONArray()).map { r ->
+                RepeatV(r.optString("title"), r.optString("sphere"), r.optStringOrNull("sub"), r.optStringOrNull("time"), if (r.isNull("taskId")) null else r.optInt("taskId"))
+            },
+            (o.optJSONArray("done") ?: JSONArray()).map { Task.from(it) },
+            !o.isNull("updatedAt") && o.has("updatedAt")
+        )
+    }
+}
 
 data class NowData(val today: String, val groups: List<Group>, val events: List<Event>, val doneToday: Int) {
     companion object {
@@ -63,10 +85,7 @@ data class NowData(val today: String, val groups: List<Group>, val events: List<
             val groups = o.getJSONArray("groups").map { g ->
                 Group(g.getString("key"), g.getString("title"), g.getJSONArray("items").map { Task.from(it) })
             }
-            val events = (o.optJSONArray("events") ?: JSONArray()).map { e ->
-                Event(e.optString("title"), e.optLong("start"), e.optLong("end"), e.optBoolean("allDay"), e.optStringOrNull("sphere"), e.optStringOrNull("sub"),
-                    e.optString("location"), e.optString("description"), e.optStringOrNull("label"))
-            }
+            val events = (o.optJSONArray("events") ?: JSONArray()).map { Event.from(it) }
             return NowData(o.optString("today"), groups, events, o.optInt("doneToday"))
         }
     }
@@ -136,6 +155,8 @@ class Api(private val context: Context) {
     }
 
     suspend fun now(): NowData = NowData.parse(nowRaw())
+
+    suspend fun day(ymd: String): DayCal = withContext(Dispatchers.IO) { DayCal.parse(request("GET", "/calendar?from=$ymd&days=1")) }
 
     suspend fun spheres(): JSONObject = withContext(Dispatchers.IO) {
         var o = request("GET", "/spheres")
