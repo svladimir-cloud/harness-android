@@ -3,7 +3,10 @@
 package ru.harness.dela
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.height
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -189,41 +192,44 @@ fun ItemCard(e: ChatEntry, recent: List<String>, labels: List<String>, onAction:
             if (editor == CardEditor.Text) TextEditor(e.title ?: "", onCancel = { editor = CardEditor.None }) { t ->
                 editor = CardEditor.None
                 if (t != e.title) onAction(e, ChatActions.Action.Text(t))
-            } else Text(
-                e.title ?: e.text,
-                style = MaterialTheme.typography.titleLarge,
-                textDecoration = if (e.cancelled) TextDecoration.LineThrough else null,
-                modifier = Modifier.padding(top = 4.dp, bottom = 12.dp, end = 8.dp)
-            )
+            } else Row(
+                // Нажатие на текст — правка: отдельная кнопка «Текст» не нужна.
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+                    .clickable(enabled = !e.cancelled, onClickLabel = "Изменить текст") { editor = CardEditor.Text }
+                    .padding(top = 4.dp, bottom = 16.dp, end = 8.dp),
+                verticalAlignment = Alignment.Top
+            ) {
+                Text(
+                    e.title ?: e.text,
+                    style = MaterialTheme.typography.titleLarge,
+                    textDecoration = if (e.cancelled) TextDecoration.LineThrough else null,
+                    modifier = Modifier.weight(1f)
+                )
+                if (!e.cancelled) Icon(Icons.Filled.Edit, null, Modifier.padding(start = 8.dp, top = 4.dp).size(18.dp), tint = c.onSurfaceVariant.copy(alpha = 0.6f))
+            }
             if (e.fallback && !e.cancelled) Text(
                 "Не разобрано автоматически — проверьте сферу и срок",
                 style = MaterialTheme.typography.bodySmall, color = c.tertiary, modifier = Modifier.padding(bottom = 8.dp)
             )
             if (!e.cancelled) {
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     InputChip(
                         selected = editor == CardEditor.Sphere, onClick = { editor = if (editor == CardEditor.Sphere) CardEditor.None else CardEditor.Sphere },
                         label = { Text(sphere) }, leadingIcon = { SphereDot(e.sphere ?: sphere, e.sub) },
                         trailingIcon = { Icon(if (editor == CardEditor.Sphere) Icons.Filled.KeyboardArrowUp else Icons.Filled.KeyboardArrowDown, null, Modifier.size(18.dp)) },
-                        modifier = Modifier.heightIn(min = 48.dp)
+                        modifier = Modifier.height(40.dp)
                     )
                     if (isTask) InputChip(
                         selected = editor == CardEditor.Due, onClick = { editor = if (editor == CardEditor.Due) CardEditor.None else CardEditor.Due },
                         label = { Text(listOfNotNull(e.due?.let { ruDate(it) } ?: "без срока", e.time).joinToString(" · ")) },
                         leadingIcon = { Icon(Icons.Filled.DateRange, null, Modifier.size(18.dp)) },
-                        modifier = Modifier.heightIn(min = 48.dp)
+                        modifier = Modifier.height(40.dp)
                     )
                     AssistChip(
                         onClick = { editor = CardEditor.None; onAction(e, ChatActions.Action.ToggleKind) },
                         label = { Text(if (isTask) "В идеи" else "В дела") },
                         leadingIcon = { Icon(if (isTask) LightbulbIcon else Icons.Filled.Check, null, Modifier.size(AssistChipDefaults.IconSize)) },
-                        modifier = Modifier.heightIn(min = 48.dp)
-                    )
-                    AssistChip(
-                        onClick = { editor = if (editor == CardEditor.Text) CardEditor.None else CardEditor.Text },
-                        label = { Text("Текст") },
-                        leadingIcon = { Icon(Icons.Filled.Edit, null, Modifier.size(AssistChipDefaults.IconSize)) },
-                        modifier = Modifier.heightIn(min = 48.dp)
+                        modifier = Modifier.height(40.dp)
                     )
                 }
                 when (editor) {
@@ -233,10 +239,10 @@ fun ItemCard(e: ChatEntry, recent: List<String>, labels: List<String>, onAction:
                             if (l != null && l != sphere) onAction(e, ChatActions.Action.Sphere(l))
                         }
                     }
-                    CardEditor.Due -> FlowRow(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    CardEditor.Due -> FlowRow(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         for ((label, due) in dueOptions()) FilterChip(
                             selected = due == e.due, onClick = { editor = CardEditor.None; if (due != e.due) onAction(e, ChatActions.Action.Due(due)) },
-                            label = { Text(label) }, modifier = Modifier.heightIn(min = 48.dp)
+                            label = { Text(label) }, modifier = Modifier.height(40.dp)
                         )
                     }
                     else -> {}

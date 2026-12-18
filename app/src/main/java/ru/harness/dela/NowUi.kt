@@ -81,7 +81,7 @@ fun NowContent(
     var allUrgentOpen by remember { mutableStateOf(false) }
     val c = MaterialTheme.colorScheme
     PullToRefreshBox(isRefreshing = loading, onRefresh = actions.onRefresh, modifier = Modifier.fillMaxSize()) {
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 120.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 120.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             item(key = "header") {
                 ScreenHeader("Сейчас", data?.today?.let { fullDate(it) } ?: "", onFeedback) { if (data != null) DaySummary(data) }
             }
@@ -104,12 +104,13 @@ fun NowContent(
             val urgentAll = data.groups.filter { it.key in urgentKeys }.flatMap { g -> g.items.map { g.key to it } }
             if (urgentAll.isNotEmpty()) item(key = "urgent") {
                 val urgent = if (allUrgentOpen) urgentAll else urgentAll.take(3)
-                Surface(color = c.primaryContainer, shape = RoundedCornerShape(28.dp), modifier = Modifier.fillMaxWidth().padding(top = 16.dp)) {
+                // Воздушнее: мягкий фон блока, между делами — просвет.
+                Surface(color = c.primaryContainer.copy(alpha = 0.55f), shape = RoundedCornerShape(28.dp), modifier = Modifier.fillMaxWidth().padding(top = 20.dp)) {
                     // Без заголовка: блок и так выделен цветом и стоит первым.
-                    Column(Modifier.padding(top = 8.dp, bottom = 8.dp, start = 8.dp, end = 8.dp)) {
+                    Column(Modifier.padding(10.dp)) {
                         urgent.forEachIndexed { i, (key, t) ->
                             NowCard(actions, key, t, i, urgent.size, peekId, peek, outer = 20.dp)
-                            if (i < urgent.size - 1) Spacer(Modifier.height(2.dp))
+                            if (i < urgent.size - 1) Spacer(Modifier.height(4.dp))
                         }
                         if (urgentAll.size > 3) TextButton(onClick = { allUrgentOpen = !allUrgentOpen }, modifier = Modifier.padding(start = 4.dp).heightIn(min = 48.dp)) {
                             Text(if (allUrgentOpen) "Свернуть" else "Ещё ${urgentAll.size - 3}", color = c.onPrimaryContainer)
@@ -161,7 +162,7 @@ private fun NowCard(
 fun <T> LazyListScope.tilesInRows(list: List<T>, cell: @Composable RowScope.(T) -> Unit) {
     list.chunked(2).forEachIndexed { i, pair ->
         item(key = "tiles-$i") {
-            Row(Modifier.fillMaxWidth().padding(bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 for (x in pair) cell(x)
                 if (pair.size == 1) Spacer(Modifier.weight(1f))
             }

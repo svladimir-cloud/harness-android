@@ -360,7 +360,7 @@ fun IdeasContent(
     // Фильтр по сфере — только пока видны плитки, которыми его можно снять.
     val active = selected?.takeIf { tiles && it in bySphere.keys }
     val shown = if (active == null) searched else searched.filter { it.sphere == active }
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 120.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 120.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         item(key = "header") {
             ScreenHeader("Идеи", if (list.isEmpty()) "Архив идей" else "${list.size} в архиве идей", onFeedback) {
                 Spacer(Modifier.height(12.dp))
@@ -507,7 +507,7 @@ fun SettingsContent(
     onFeedback: (() -> Unit)? = null
 ) {
     val c = MaterialTheme.colorScheme
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         item { ScreenHeader("Настройки", "Подключение к серверу", onFeedback) }
         item {
             SettingsGroup("Сервер") {
