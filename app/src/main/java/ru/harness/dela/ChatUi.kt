@@ -375,15 +375,48 @@ private fun ContextDialog(e: ChatEntry, onClose: () -> Unit) {
 fun ContextBody(ctx: String?) {
     val o = remember(ctx) { runCatching { JSONObject(ctx ?: "{}") }.getOrDefault(JSONObject()) }
     val mono = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace)
-            Column(Modifier.verticalScroll(rememberScrollState())) {
-                o.optStringOrNull("model")?.let { Text("Модель: $it", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-                Text("Запрос (дела и сообщение)", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 12.dp, bottom = 4.dp))
-                Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh, shape = RoundedCornerShape(12.dp)) {
-                    Text(o.optString("prompt"), style = mono, modifier = Modifier.padding(10.dp))
-                }
-                Text("Ответ модели", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 12.dp, bottom = 4.dp))
-                Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh, shape = RoundedCornerShape(12.dp)) {
-                    Text(o.optString("reply").ifBlank { "—" }, style = mono, modifier = Modifier.padding(10.dp))
-                }
+    // Все круги разговора с моделью; старые записи — один круг без расхода.
+    val rounds = remember(o) { contextRounds(o) }
+    Column(Modifier.verticalScroll(rememberScrollState())) {
+        val head = listOfNotNull(
+            o.optStringOrNull("model")?.let { "Модель: $it" },
+            if (rounds.size > 1) "кругов: ${rounds.size}" else null,
+            costLabel(o.optLongOrNull("tokens"), o.optDoubleOrNull("rub"))
+        ).joinToString(" · ")
+        if (head.isNotEmpty()) Text(head, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        rounds.forEachIndexed { i, r ->
+            if (rounds.size > 1) Text(listOfNotNull("Круг ${i + 1}", costLabel(r.tokens, r.rub)).joinToString(" · "), style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 16.dp))
+            Text("Запрос (дела и сообщение)", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 12.dp, bottom = 4.dp))
+            Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh, shape = RoundedCornerShape(12.dp)) {
+                Text(r.prompt, style = mono, modifier = Modifier.padding(10.dp))
             }
+            Text("Ответ модели", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 12.dp, bottom = 4.dp))
+            Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh, shape = RoundedCornerShape(12.dp)) {
+                Text(r.reply.ifBlank { "—" }, style = mono, modifier = Modifier.padding(10.dp))
+            }
+        }
+    }
+}
+
+data class ContextRound(val prompt: String, val reply: String, val tokens: Long?, val rub: Double?)
+
+fun contextRounds(o: JSONObject): List<ContextRound> {
+    val arr = o.optJSONArray("rounds")
+    if (arr == null || arr.length() == 0) return listOf(ContextRound(o.optString("prompt"), o.optString("reply"), null, null))
+    return (0 until arr.length()).map { i -> arr.getJSONObject(i).let { r -> ContextRound(r.optString("prompt"), r.optString("reply"), r.optLongOrNull("tokens"), r.optDoubleOrNull("rub")) } }
+}
+
+private fun JSONObject.optLongOrNull(k: String): Long? = if (has(k) && !isNull(k)) optLong(k) else null
+private fun JSONObject.optDoubleOrNull(k: String): Double? = if (has(k) && !isNull(k)) optDouble(k) else null
+
+// «5 300 ток. · 0,69 коп.»: копейки — копейками, иначе рубли.
+fun costLabel(tokens: Long?, rub: Double?): String? {
+    if (tokens == null) return null
+    val t = String.format(java.util.Locale.ROOT, "%,d", tokens).replace(',', ' ')
+    val m = when {
+        rub == null -> null
+        rub < 1 -> String.format(java.util.Locale.ROOT, "%.2f коп.", rub * 100).replace('.', ',')
+        else -> String.format(java.util.Locale.ROOT, "%.2f ₽", rub).replace('.', ',')
+    }
+    return listOfNotNull("$t ток.", m).joinToString(" · ")
 }
