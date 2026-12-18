@@ -399,12 +399,16 @@ fun IdeaSheetContent(
 
 // Повторы — открытые дела с одним и тем же текстом (как в вебе): в списках только просроченные
 // и ближайшее следующее, со значком ↻; остальные — на своих датах, когда до них дойдёт.
-fun repKey(t: Task): String = t.title.lowercase().replace(Regex("[\\s.,;:!?«»\"'()-]+"), " ").trim()
-// Возвращает: какие скрыть и сколько одинаковых у каждого из группы.
+// Ключ свёртки: у настоящего повтора — серия; у прочих — текст и сфера (как сервер собирает их в
+// серию). Без сферы одинаковое дело из другой сферы прятало ближайшее повторение серии.
+fun repKey(t: Task): String =
+    t.series?.let { "s$it" } ?: "${t.sphere}|${t.sub ?: ""}|${t.title.lowercase().replace(Regex("[\\s.,;:!?«»\"'()-]+"), " ").trim()}"
+
 // Ближайшее открытое повторение серии, кроме только что сделанного дела.
 fun nextInSeries(d: NowData, series: Int, exceptId: Int): Task? =
     d.groups.flatMap { it.items }.filter { it.series == series && it.id != exceptId && it.due != null }.minByOrNull { it.due!! }
 
+// Возвращает: какие скрыть и сколько одинаковых у каждого из группы.
 fun repeatsOf(tasks: List<Task>): Pair<Set<Int>, Map<Int, Int>> {
     val groups = tasks.groupBy(::repKey).values.filter { it.size > 1 }
     val hide = mutableSetOf<Int>()

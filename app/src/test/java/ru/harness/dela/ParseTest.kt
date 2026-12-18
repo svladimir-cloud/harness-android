@@ -49,6 +49,19 @@ class ParseTest {
     }
 
     @Test
+    fun repeatsCollapseBySeriesAndSphere() {
+        val d = { n: Long -> LocalDate.now().plusDays(n).toString() }
+        fun task(id: Int, sphere: String, due: String, series: Int?) = Task(id, "Отчёт", sphere, null, sphere, due, null, "", "open", false, 0, series?.let { "month" }, series)
+        // Серия в одной сфере и одинаковое дело в другой: прячется только дальнее повторение серии.
+        val (hide, same) = repeatsOf(listOf(task(49, "Работа", d(2), 1), task(30, "Личное", d(5), null), task(125, "Работа", d(33), 1)))
+        assertEquals(setOf(125), hide)
+        assertNull(same[30])
+        assertEquals(2, same[49])
+        // Без серии — свёртка только в одной сфере.
+        assertEquals(setOf(2), repeatsOf(listOf(task(1, "Дом", d(1), null), task(2, "Дом", d(9), null), task(3, "Личное", d(4), null))).first)
+    }
+
+    @Test
     fun repeatLabels() {
         assertEquals("каждый месяц", repeatLabel("month"))
         assertEquals("каждые 2 недели", repeatLabel("2week"))
