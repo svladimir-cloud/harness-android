@@ -46,6 +46,14 @@ import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
+import androidx.compose.material3.AlertDialog
+import androidx.compose.foundation.border
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.ui.text.font.FontFamily
+import org.json.JSONObject
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
@@ -91,9 +99,14 @@ fun ChatContent(
     autoFocus: Boolean = false,
     maxListHeight: Dp? = null,
     openEditor: Pair<String, CardEditor>? = null,
-    readOnly: Boolean = false
+    readOnly: Boolean = false,
+    openContext: String? = null
 ) {
     val listState = rememberLazyListState()
+    // «к»: что видела модель. На экране блокировки — нет (там список дел).
+    var ctxOf by remember { mutableStateOf(openContext?.let { id -> entries.firstOrNull { it.id == id } }) }
+    val onContext: ((ChatEntry) -> Unit)? = if (readOnly) null else { e -> ctxOf = e }
+    ctxOf?.let { e -> ContextDialog(e) { ctxOf = null } }
     // Новая запись или её ответ — прокрутить к концу.
     val last = entries.lastOrNull()
     LaunchedEffect(entries.size, last?.state) { if (entries.isNotEmpty()) listState.animateScrollToItem(entries.size - 1) }
@@ -106,7 +119,7 @@ fun ChatContent(
         } else if (entries.isNotEmpty()) {
             LazyColumn(listModifier, state = listState, contentPadding = PaddingValues(top = 16.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(24.dp)) {
                 items(entries, key = { it.id }) { e ->
-                    ChatItem(e, recent, labels, onAction, openEditor?.takeIf { it.first == e.id }?.second ?: CardEditor.None, readOnly)
+                    ChatItem(e, recent, labels, onAction, openEditor?.takeIf { it.first == e.id }?.second ?: CardEditor.None, readOnly, onContext)
                 }
             }
         }
@@ -115,7 +128,8 @@ fun ChatContent(
 }
 
 @Composable
-private fun ChatItem(e: ChatEntry, recent: List<String>, labels: List<String>, onAction: (ChatEntry, ChatActions.Action) -> Unit, editor: CardEditor, readOnly: Boolean) {
+private fun ChatItem(e: ChatEntry, recent: List<String>, labels: List<String>, onAction: (ChatEntry, ChatActions.Action) -> Unit, editor: CardEditor, readOnly: Boolean, onContext: ((ChatEntry) -> Unit)?) {
+    val k: @Composable () -> Unit = { if (e.ctx != null && onContext != null) ContextButton { onContext(e) } }
     Column(Modifier.fillMaxWidth()) {
         UserBubble(e)
         Spacer(Modifier.size(10.dp))
@@ -125,13 +139,14 @@ private fun ChatItem(e: ChatEntry, recent: List<String>, labels: List<String>, o
             "lost" -> Note(null) { Text("Ответ не пришёл — проверьте на «Сейчас»", style = MaterialTheme.typography.bodyMedium) }
             "failed" -> Note(MaterialTheme.colorScheme.errorContainer) { Text("Сервер не принял запись — напишите её ещё раз", style = MaterialTheme.typography.bodyMedium) }
             "question" -> Note(MaterialTheme.colorScheme.tertiaryContainer) {
-                Column {
+                Column(Modifier.weight(1f, fill = false)) {
                     Text("Уточните", style = MaterialTheme.typography.labelLarge)
                     Text(e.note ?: "", style = MaterialTheme.typography.titleMedium)
                 }
+                k()
             }
-            else -> if (e.editable) ItemCard(e, recent, labels, onAction, editor, readOnly)
-            else Note(null) { Text(e.note ?: "", style = MaterialTheme.typography.bodyLarge) }
+            else -> if (e.editable) ItemCard(e, recent, labels, onAction, editor, readOnly, onContext)
+            else Note(null) { Text(e.note ?: "", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f, fill = false)); k() }
         }
     }
 }
@@ -152,7 +167,7 @@ private fun UserBubble(e: ChatEntry) {
 }
 
 @Composable
-private fun Note(color: Color?, content: @Composable () -> Unit) {
+private fun Note(color: Color?, content: @Composable RowScope.() -> Unit) {
     Surface(color = color ?: MaterialTheme.colorScheme.surfaceContainerHigh, shape = RoundedCornerShape(6.dp, 20.dp, 20.dp, 20.dp), modifier = Modifier.widthIn(max = 320.dp)) {
         Row(Modifier.padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) { content() }
     }
@@ -168,7 +183,7 @@ fun dueOptions(today: LocalDate = LocalDate.now()): List<Pair<String, String?>> 
 // Карточка дела или идеи: что записалось и правка одним касанием.
 @Composable
 // readOnly — экран блокировки: карточку видно, править — после разблокировки.
-fun ItemCard(e: ChatEntry, recent: List<String>, labels: List<String>, onAction: (ChatEntry, ChatActions.Action) -> Unit, initialEditor: CardEditor = CardEditor.None, readOnly: Boolean = false) {
+fun ItemCard(e: ChatEntry, recent: List<String>, labels: List<String>, onAction: (ChatEntry, ChatActions.Action) -> Unit, initialEditor: CardEditor = CardEditor.None, readOnly: Boolean = false, onContext: ((ChatEntry) -> Unit)? = null) {
     val c = MaterialTheme.colorScheme
     var editor by remember(e.id) { mutableStateOf(initialEditor) }
     val isTask = e.kind == "task"
@@ -185,8 +200,10 @@ fun ItemCard(e: ChatEntry, recent: List<String>, labels: List<String>, onAction:
                 Spacer(Modifier.width(6.dp))
                 Text(
                     if (e.cancelled) "Отменено" else if (isTask) "Дело" else "Идея",
-                    style = MaterialTheme.typography.labelLarge, color = c.primary, modifier = Modifier.weight(1f)
+                    style = MaterialTheme.typography.labelLarge, color = c.primary
                 )
+                if (e.ctx != null && onContext != null) ContextButton { onContext(e) }
+                Spacer(Modifier.weight(1f))
                 if (readOnly) {}
                 else if (e.cancelled) TextButton(onClick = { onAction(e, ChatActions.Action.Restore) }) { Text("Вернуть") }
                 else TextButton(onClick = { onAction(e, ChatActions.Action.Cancel) }) {
@@ -325,4 +342,42 @@ fun ChatInput(ctl: CaptureController, onSend: () -> Unit, onMic: (() -> Unit)?, 
             }
         }
     }
+}
+
+// «к» в кружке: что ушло модели и что она ответила.
+@Composable
+private fun ContextButton(onClick: () -> Unit) {
+    val c = MaterialTheme.colorScheme
+    Box(
+        Modifier.size(48.dp).clip(CircleShape).clickable(onClickLabel = "Что видела модель", onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        Box(Modifier.size(24.dp).border(1.dp, c.outline, CircleShape), contentAlignment = Alignment.Center) {
+            Text("к", style = MaterialTheme.typography.labelMedium, color = c.onSurfaceVariant)
+        }
+    }
+}
+
+@Composable
+private fun ContextDialog(e: ChatEntry, onClose: () -> Unit) {
+    val o = remember(e.ctx) { runCatching { JSONObject(e.ctx ?: "{}") }.getOrDefault(JSONObject()) }
+    val mono = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace)
+    AlertDialog(
+        onDismissRequest = onClose,
+        confirmButton = { TextButton(onClick = onClose) { Text("Закрыть") } },
+        title = { Text("Что видела модель") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                o.optStringOrNull("model")?.let { Text("Модель: $it", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                Text("Запрос (дела и сообщение)", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 12.dp, bottom = 4.dp))
+                Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh, shape = RoundedCornerShape(12.dp)) {
+                    Text(o.optString("prompt"), style = mono, modifier = Modifier.padding(10.dp))
+                }
+                Text("Ответ модели", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 12.dp, bottom = 4.dp))
+                Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh, shape = RoundedCornerShape(12.dp)) {
+                    Text(o.optString("reply").ifBlank { "—" }, style = mono, modifier = Modifier.padding(10.dp))
+                }
+            }
+        }
+    )
 }

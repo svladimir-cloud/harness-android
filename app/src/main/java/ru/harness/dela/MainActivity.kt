@@ -163,14 +163,15 @@ fun AppRoot(resumeTick: Int) {
 fun ChatScreen(
     entries: List<ChatEntry>, ctl: CaptureController, recent: List<String>, labels: List<String>, onFeedback: (() -> Unit)?,
     onSend: () -> Unit, onAction: (ChatEntry, ChatActions.Action) -> Unit, onMic: (() -> Unit)?,
-    openEditor: Pair<String, CardEditor>? = null
+    openEditor: Pair<String, CardEditor>? = null,
+    openContext: String? = null
 ) {
     Column(Modifier.fillMaxSize().padding(horizontal = 20.dp)) {
         ScreenHeader("Запись", fullDate(java.time.LocalDate.now().toString()), onFeedback)
         ChatContent(
             entries, ctl, recent, labels, onSend, onAction,
             modifier = Modifier.weight(1f).imePadding().padding(bottom = 16.dp),
-            onMic = onMic, openEditor = openEditor
+            onMic = onMic, openEditor = openEditor, openContext = openContext
         )
     }
 }

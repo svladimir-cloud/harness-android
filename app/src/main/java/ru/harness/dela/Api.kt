@@ -71,7 +71,9 @@ data class Idea(val id: Int, val text: String, val sphere: String, val tag: Stri
 // Ответ быстрого ввода: что записалось (дело или идея — целиком, для карточки чата), или вопрос.
 data class CaptureResult(
     val kind: String, val summary: String, val question: String?, val clarify: String?, val taskId: Int?, val fallback: Boolean,
-    val task: Task? = null, val idea: Idea? = null
+    val task: Task? = null, val idea: Idea? = null,
+    // Что ушло модели и что она ответила (JSON: model, prompt, reply) — кнопка «к» в чате.
+    val context: String? = null
 )
 
 class ApiException(message: String, val status: Int = 0) : Exception(message)
@@ -205,6 +207,7 @@ class Api(private val context: Context) {
             "move" -> o.getJSONObject("task").let { t -> "↪ ${t.optString("title")}: ${t.optStringOrNull("due") ?: "без срока"}" }
             "duplicate" -> "Уже есть: ${o.getJSONObject("task").optString("title")}"
             // Заметка дописана к делу (сервер, шаг 16 в harness-app).
+            "edit" -> o.getJSONObject("task").let { t -> "✎ Изменено: ${t.optString("title")} · ${t.optString("label")}" + (t.optStringOrNull("due")?.let { " · до $it" } ?: "") }
             "note" -> o.getJSONObject("task").let { t -> "📝 Заметка к «${t.optString("title")}»: ${t.optString("notes").lines().lastOrNull { it.isNotBlank() }.orEmpty()}" }
             else -> ""
         }
@@ -216,7 +219,8 @@ class Api(private val context: Context) {
             taskId = o.optJSONObject("task")?.optInt("id"),
             fallback = o.optBoolean("fallback"),
             task = o.optJSONObject("task")?.let { runCatching { Task.from(it) }.getOrNull() },
-            idea = o.optJSONObject("idea")?.let { runCatching { Idea.from(it) }.getOrNull() }
+            idea = o.optJSONObject("idea")?.let { runCatching { Idea.from(it) }.getOrNull() },
+            context = o.optJSONObject("context")?.toString()
         )
     }
 

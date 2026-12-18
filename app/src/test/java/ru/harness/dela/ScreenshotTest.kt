@@ -125,8 +125,18 @@ class ScreenshotTest {
     )
 
     @Composable
-    private fun chatTab(entries: List<ChatEntry>, ctl: CaptureController = CaptureController(), open: Pair<String, CardEditor>? = null) =
-        frame(1) { ChatScreen(entries, ctl, recent, labels, {}, onSend = {}, onAction = { _, _ -> }, onMic = {}, openEditor = open) }
+    private fun chatTab(entries: List<ChatEntry>, ctl: CaptureController = CaptureController(), open: Pair<String, CardEditor>? = null, ctx: String? = null) =
+        frame(1) { ChatScreen(entries, ctl, recent, labels, {}, onSend = {}, onAction = { _, _ -> }, onMic = {}, openEditor = open, openContext = ctx) }
+
+    // Правка дела и что видела модель (кнопка «к»).
+    private val ctxJson = org.json.JSONObject()
+        .put("model", "deepseek-flash")
+        .put("prompt", "Похожие открытые дела (поиск по словам сообщения):\n#5 Гимназия: журнал (Личное)\n\nДела названной сферы:\n#12 Проверить работы (Гимназия)\n\nСообщение владельца: «задачу про журнал поменяй сферу на Гимназию и добавь заполнить до пятницы»")
+        .put("reply", "{\"kind\":\"edit\",\"id\":5,\"sphere\":\"Гимназия\",\"note\":\"заполнить до пятницы\"}").toString()
+    private fun edited() = listOf(
+        chat()[0].copy(ctx = ctxJson),
+        ChatEntry("7", at(12, 20), "задачу про журнал поменяй сферу на Гимназию и добавь заполнить до пятницы", "done", "edit", 5, note = "✎ Изменено: Гимназия: журнал · Гимназия", ctx = ctxJson)
+    )
 
     @Composable
     private fun capture(ctl: CaptureController, entries: List<ChatEntry> = emptyList(), locked: Boolean = false) = overScrim({ now() }) {
@@ -195,6 +205,8 @@ class ScreenshotTest {
     @Test fun chat_dark() = shot("11-chat-dark", dark = true) { chatTab(chat()) }
     @Test fun capture_locked() = shot("07e-capture-locked") { capture(CaptureController(), chat().take(1), locked = true) }
     @Test fun chat_note() = shot("06g-chat-note") { chatTab(chat().takeLast(1)) }
+    @Test fun chat_context() = shot("06h-chat-context") { chatTab(edited()) }
+    @Test fun chat_context_open() = shot("06i-chat-context-open") { chatTab(edited(), ctx = "7") }
     @Test fun chat_failed() = shot("06f-chat-failed") { chatTab(chat().take(1) + ChatEntry("8", at(12, 40), "очень длинная запись", "failed")) }
     @Test fun capture_dark() = shot("11b-capture-dark", dark = true) { capture(CaptureController(), chat().take(2)) }
     @Test fun ideas_dark() = shot("12-ideas-dark", dark = true) { frame(2) { IdeasContent(ideas, "", {}, null, {}, {}) } }
