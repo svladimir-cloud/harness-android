@@ -266,6 +266,20 @@ fun NowScreen(resumeTick: Int, snackbar: SnackbarHostState, labels: List<String>
         }
     }
 
+    // Повторяющееся дело: сначала спросить, к чему применить (как в Google Календаре).
+    var scopeAsk by remember { mutableStateOf<Pair<String, (String) -> Unit>?>(null) }
+    fun withScope(t: Task, kind: String, ask: Boolean, go: (String) -> Unit) {
+        if (t.repeat != null && ask) scopeAsk = kind to go else go("one")
+    }
+    fun moveTo(t: Task, due: String?, time: String?) {
+        val where = "${due?.let { ruDate(it) } ?: "без срока"}${time?.let { ", $it" } ?: ""}"
+        val body = JSONObject().put("due", due ?: JSONObject.NULL).put("time", time ?: JSONObject.NULL)
+        withScope(t, "move", due != null) { s ->
+            if (s == "following") act("task.move", t, body.put("scope", s), null, "Перенесено это и следующие: $where")
+            else act("task.move", t, body, JSONObject().put("due", t.due ?: JSONObject.NULL).put("time", t.time ?: JSONObject.NULL), "Перенесено: $where")
+        }
+    }
+
     val actions = NowActions(
         onRefresh = { reload(); Usage.log(context, "now.refresh") },
         onTile = { opened -> Usage.log(context, "now.tile", "open" to opened) },
@@ -278,14 +292,19 @@ fun NowScreen(resumeTick: Int, snackbar: SnackbarHostState, labels: List<String>
         onMove = { t, group, to, due ->
             Usage.log(context, "task.move_to", "to" to to, "group" to group)
             // Отмена переноса возвращает прежние дату и время.
-            val undo = JSONObject().put("due", t.due ?: JSONObject.NULL).put("time", t.time ?: JSONObject.NULL)
-            act("task.move", t, JSONObject().put("due", due ?: JSONObject.NULL).put("time", JSONObject.NULL), undo, "Перенесено: ${due?.let { ruDate(it) } ?: "без срока"}")
+            moveTo(t, due, null)
         },
         onSphere = { t, label ->
             Prefs.rememberSphere(context, label)
             act("task.sphere_fix", t, JSONObject().put("sphere", label), null, "Сфера: $label")
         },
-        onDelete = { t -> act("task.delete", t, JSONObject().put("status", "deleted"), JSONObject().put("status", "open"), "Удалено: ${t.title}") },
+        onDelete = { t ->
+            withScope(t, "delete", true) { s ->
+                if (s == "one") act("task.delete", t, JSONObject().put("status", "deleted"), JSONObject().put("status", "open"), "Удалено: ${t.title}")
+                else act("task.delete", t, JSONObject().put("status", "deleted").put("scope", s), null,
+                    if (s == "all") "Удалены все повторения: ${t.title}" else "Удалено это и следующие: ${t.title}")
+            }
+        },
         onOpen = { t, group -> open = t to group; Usage.log(context, "task.open", "group" to group) }
     )
 
@@ -299,6 +318,8 @@ fun NowScreen(resumeTick: Int, snackbar: SnackbarHostState, labels: List<String>
             Usage.log(context, "group.toggle", "group" to key, "open" to isOpen)
         }
     )
+
+    scopeAsk?.let { (kind, go) -> ScopeDialog(kind) { s -> scopeAsk = null; s?.let(go) } }
 
     open?.let { (t, group) ->
         ModalBottomSheet(
@@ -316,9 +337,7 @@ fun NowScreen(resumeTick: Int, snackbar: SnackbarHostState, labels: List<String>
                     same = data?.let { d -> repeatsOf(d.groups.flatMap { it.items }).second[t.id] } ?: 0,
                     onDateTime = { due, time ->
                         open = null
-                        val undo = JSONObject().put("due", t.due ?: JSONObject.NULL).put("time", t.time ?: JSONObject.NULL)
-                        act("task.move", t, JSONObject().put("due", due ?: JSONObject.NULL).put("time", time ?: JSONObject.NULL), undo,
-                            "Перенесено: ${due?.let { ruDate(it) } ?: "без срока"}${time?.let { ", $it" } ?: ""}")
+                        moveTo(t, due, time)
                     },
                     onText = { title, notes ->
                         open = null

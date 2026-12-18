@@ -421,3 +421,29 @@ fun repeatsOf(tasks: List<Task>): Pair<Set<Int>, Map<Int, Int>> {
     }
     return hide to groups.flatMap { g -> g.map { it.id to g.size } }.toMap()
 }
+
+// Повторяющееся дело (как в Google Календаре): к чему применить удаление или перенос.
+// Ответ: "one", "following", "all" или null — отмена.
+@Composable
+fun ScopeDialog(kind: String, onPick: (String?) -> Unit) {
+    AlertDialog(
+        onDismissRequest = { onPick(null) },
+        title = { Text(scopeTitle(kind)) },
+        text = { ScopeChoice(kind, onPick) },
+        confirmButton = {},
+        dismissButton = { TextButton(onClick = { onPick(null) }) { Text("Отмена") } }
+    )
+}
+
+fun scopeTitle(kind: String) = if (kind == "delete") "Удалить повторяющееся дело" else "Перенести повторяющееся дело"
+
+@Composable
+fun ScopeChoice(kind: String, onPick: (String?) -> Unit) {
+    val opts = listOf("one" to "Только это", "following" to "Это и следующие") +
+        if (kind == "delete") listOf("all" to "Все повторения") else emptyList()
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        opts.forEach { (v, l) ->
+            OutlinedButton(onClick = { onPick(v) }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(l, Modifier.fillMaxWidth()) }
+        }
+    }
+}
