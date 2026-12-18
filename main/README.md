@@ -1,43 +1,43 @@
-# main @ ad71cce
+# main @ 12275bc
 
-- время: 2026-12-18T21:50:52Z
+- время: 2026-12-18T22:24:43Z
 - сборка: success
-- запуск: https://github.com/svladimir-cloud/harness-android/actions/runs/50395327743
+- запуск: https://github.com/svladimir-cloud/harness-android/actions/runs/50400918545
 
 ## Ошибки
 ```
 ```
 ## Хвост
 ```
-> Task :app:compileReleaseJavaWithJavac NO-SOURCE
 
 > Task :app:compileDebugKotlin
 w: file:///home/runner/work/harness-android/harness-android/app/src/main/java/ru/harness/dela/CaptureActivity.kt:107:141 'static field SOFT_INPUT_ADJUST_RESIZE: Int' is deprecated. Deprecated in Java.
 
-> Task :app:dexBuilderRelease
 > Task :app:compileDebugJavaWithJavac NO-SOURCE
-> Task :app:processDebugJavaRes
-> Task :app:bundleDebugClassesToCompileJar
 > Task :app:bundleDebugClassesToRuntimeJar
-> Task :app:mergeReleaseGlobalSynthetics
-> Task :app:generateReleaseLintVitalReportModel
-> Task :app:processReleaseJavaRes
+> Task :app:bundleDebugClassesToCompileJar
+> Task :app:processDebugJavaRes
+> Task :app:compileReleaseJavaWithJavac NO-SOURCE
 > Task :app:compileDebugUnitTestKotlin
+> Task :app:dexBuilderRelease
 > Task :app:compileDebugUnitTestJavaWithJavac NO-SOURCE
 > Task :app:processDebugUnitTestJavaRes
-> Task :app:mergeDexRelease
-> Task :app:mergeReleaseJavaResource
-> Task :app:lintVitalAnalyzeRelease
 > Task :app:testDebugUnitTest
 > Task :app:finalizeTestRoborazziDebug
 > Task :app:recordRoborazziDebug
+> Task :app:mergeReleaseGlobalSynthetics
+> Task :app:generateReleaseLintVitalReportModel
+> Task :app:processReleaseJavaRes
+> Task :app:mergeReleaseJavaResource
+> Task :app:mergeDexRelease
+> Task :app:compileReleaseArtProfile
+> Task :app:lintVitalAnalyzeRelease
 > Task :app:lintVitalReportRelease
 > Task :app:lintVitalRelease
-> Task :app:compileReleaseArtProfile
 > Task :app:packageRelease
 > Task :app:createReleaseApkListingFileRedirect
 > Task :app:assembleRelease
-gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/gradle-1797630535105.json
+gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/gradle-1797632599851.json
 
 [Incubating] Problems report is available at: file:///home/runner/work/harness-android/harness-android/build/reports/problems/problems-report.html
 
@@ -47,6 +47,6 @@ You can use '--warning-mode all' to show the individual deprecation warnings and
 
 For more on this, please refer to https://docs.gradle.org/8.14.3/userguide/command_line_interface.html#sec:command_line_warnings in the Gradle documentation.
 
-BUILD SUCCESSFUL in 1m 52s
+BUILD SUCCESSFUL in 1m 19s
 75 actionable tasks: 75 executed
 ```
