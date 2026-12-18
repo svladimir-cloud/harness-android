@@ -262,6 +262,20 @@ class ScreenshotTest {
             }
         }
     }
+    // Удаление повторяющегося дела: выбор, как в Google Календаре.
+    @Test fun scope_delete() = shot("05k-scope-delete") {
+        overScrim({ now() }) {
+            Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = androidx.compose.ui.Alignment.Center) {
+                androidx.compose.material3.Surface(shape = androidx.compose.foundation.shape.RoundedCornerShape(28.dp), color = androidx.compose.material3.MaterialTheme.colorScheme.surfaceContainerHigh) {
+                    androidx.compose.foundation.layout.Column(Modifier.padding(24.dp)) {
+                        androidx.compose.material3.Text(scopeTitle("delete"), style = androidx.compose.material3.MaterialTheme.typography.headlineSmall)
+                        androidx.compose.foundation.layout.Spacer(Modifier.padding(top = 16.dp))
+                        ScopeChoice("delete") {}
+                    }
+                }
+            }
+        }
+    }
     @Test fun chat_failed() = shot("06f-chat-failed") { chatTab(chat().take(1) + ChatEntry("8", at(12, 40), "очень длинная запись", "failed")) }
     @Test fun capture_dark() = shot("11b-capture-dark", dark = true) { capture(CaptureController(), chat().take(2)) }
     @Test fun ideas_dark() = shot("12-ideas-dark", dark = true) { frame(2) { IdeasContent(ideas, "", {}, null, {}, {}) } }
