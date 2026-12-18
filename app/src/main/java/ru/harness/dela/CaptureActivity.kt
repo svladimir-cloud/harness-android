@@ -79,8 +79,8 @@ fun isVoiceIntent(intent: Intent?): Boolean =
     intent?.action == Intent.ACTION_ASSIST || intent?.extras?.get("voice").let { it == true || it == "true" }
 
 // Голосом зовут и с заблокированного телефона (как Gemini): окно записи — поверх
-// экрана блокировки, разблокировать не нужно. Окно только записывает: списка дел
-// в нём нет, видны лишь сферы и итог своей записи.
+// экрана блокировки, разблокировать не нужно. Списка дел в окне нет; чат при
+// блокировке — только записи этого окна и без правки (CaptureScreen).
 @Suppress("DEPRECATION")
 fun showOverLockScreen(activity: ComponentActivity) {
     if (Build.VERSION.SDK_INT >= 27) {
@@ -163,7 +163,11 @@ fun CaptureScreen(ctl: CaptureController, recent: List<String>, labels: List<Str
                     }
                 )
         ) {
-            ChatContent(ChatLog.entries, ctl, recent, labels, onSend = send, onAction = onAction, onMic = listen, autoFocus = !voice, maxListHeight = 380.dp)
+            // На экране блокировки — только записи из этого окна и без правки: чужие
+            // руки не должны читать и менять остальное за день.
+            val locked = isLocked(context)
+            val entries = if (locked) ChatLog.entries.filter { it.id in ctl.sent } else ChatLog.entries
+            ChatContent(entries, ctl, recent, labels, onSend = send, onAction = onAction, onMic = listen, autoFocus = !voice, maxListHeight = 380.dp, readOnly = locked)
         }
     }
 }

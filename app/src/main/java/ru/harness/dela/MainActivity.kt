@@ -116,8 +116,11 @@ fun AppRoot(resumeTick: Int) {
         labels = sphereLabels(Api(context))
     }
     // После первой настройки сфер ещё нет — подтянуть при смене вкладки.
+    var prevTab by remember { mutableIntStateOf(tab) }
     LaunchedEffect(tab) {
-        if (tab != 1) reloadTick += 1
+        // Ушли с «Записи» — перечитать «Сейчас» и «Идеи» (не при первом показе).
+        if (prevTab == 1 && tab != 1) reloadTick += 1
+        prevTab = tab
         if (labels.isEmpty()) {
             runCatching { Api(context).spheres() }
             labels = sphereLabels(Api(context))

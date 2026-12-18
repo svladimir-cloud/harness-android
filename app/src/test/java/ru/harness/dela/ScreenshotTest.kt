@@ -128,8 +128,8 @@ class ScreenshotTest {
         frame(1) { ChatScreen(entries, ctl, recent, labels, {}, onSend = {}, onAction = { _, _ -> }, onMic = {}, openEditor = open) }
 
     @Composable
-    private fun capture(ctl: CaptureController, entries: List<ChatEntry> = emptyList()) = overScrim({ now() }) {
-        BottomSheetSurface { ChatContent(entries, ctl, recent, labels, onSend = {}, onAction = { _, _ -> }, onMic = {}, maxListHeight = 380.dp) }
+    private fun capture(ctl: CaptureController, entries: List<ChatEntry> = emptyList(), locked: Boolean = false) = overScrim({ now() }) {
+        BottomSheetSurface { ChatContent(entries, ctl, recent, labels, onSend = {}, onAction = { _, _ -> }, onMic = {}, maxListHeight = 380.dp, readOnly = locked) }
     }
 
     @Composable
@@ -177,6 +177,8 @@ class ScreenshotTest {
     // --- Тёмная тема и цвет из обоев
     @Test fun now_dark() = shot("10-now-dark", dark = true) { now(sphere = "Учёба") }
     @Test fun chat_dark() = shot("11-chat-dark", dark = true) { chatTab(chat()) }
+    @Test fun capture_locked() = shot("07e-capture-locked") { capture(CaptureController(), chat().take(1), locked = true) }
+    @Test fun chat_failed() = shot("06f-chat-failed") { chatTab(chat().take(1) + ChatEntry("8", at(12, 40), "очень длинная запись", "failed")) }
     @Test fun capture_dark() = shot("11b-capture-dark", dark = true) { capture(CaptureController(), chat().take(2)) }
     @Test fun ideas_dark() = shot("12-ideas-dark", dark = true) { frame(2) { IdeasContent(ideas, "", {}, null, {}, {}) } }
     @Test fun settings_dark() = shot("13-settings-dark", dark = true) { settings(true) }

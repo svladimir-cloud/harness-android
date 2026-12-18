@@ -301,7 +301,7 @@ fun SphereTile(sphere: String, count: Int, next: String, selected: Boolean, modi
         color = if (selected) c.secondaryContainer else sphereTint(sphere, null, 0.14f),
         modifier = modifier.heightIn(min = 120.dp)
     ) {
-        Column(Modifier.padding(20.dp)) {
+        Column(Modifier.padding(horizontal = 16.dp, vertical = 20.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 SphereDot(sphere, size = 12.dp)
                 Spacer(Modifier.width(8.dp))

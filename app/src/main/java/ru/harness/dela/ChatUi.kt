@@ -90,7 +90,8 @@ fun ChatContent(
     onMic: (() -> Unit)? = null,
     autoFocus: Boolean = false,
     maxListHeight: Dp? = null,
-    openEditor: Pair<String, CardEditor>? = null
+    openEditor: Pair<String, CardEditor>? = null,
+    readOnly: Boolean = false
 ) {
     val listState = rememberLazyListState()
     // Новая запись или её ответ — прокрутить к концу.
@@ -105,7 +106,7 @@ fun ChatContent(
         } else if (entries.isNotEmpty()) {
             LazyColumn(listModifier, state = listState, contentPadding = PaddingValues(top = 16.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(24.dp)) {
                 items(entries, key = { it.id }) { e ->
-                    ChatItem(e, recent, labels, onAction, openEditor?.takeIf { it.first == e.id }?.second ?: CardEditor.None)
+                    ChatItem(e, recent, labels, onAction, openEditor?.takeIf { it.first == e.id }?.second ?: CardEditor.None, readOnly)
                 }
             }
         }
@@ -114,7 +115,7 @@ fun ChatContent(
 }
 
 @Composable
-private fun ChatItem(e: ChatEntry, recent: List<String>, labels: List<String>, onAction: (ChatEntry, ChatActions.Action) -> Unit, editor: CardEditor) {
+private fun ChatItem(e: ChatEntry, recent: List<String>, labels: List<String>, onAction: (ChatEntry, ChatActions.Action) -> Unit, editor: CardEditor, readOnly: Boolean) {
     Column(Modifier.fillMaxWidth()) {
         UserBubble(e)
         Spacer(Modifier.size(10.dp))
@@ -122,13 +123,14 @@ private fun ChatItem(e: ChatEntry, recent: List<String>, labels: List<String>, o
             "sending" -> Note(null) { LoadingIndicator(Modifier.size(28.dp)); Spacer(Modifier.width(8.dp)); Text("Разбираю…", style = MaterialTheme.typography.bodyMedium) }
             "pending" -> Note(null) { Text("Сохранено на телефоне — отправлю, когда появится сеть", style = MaterialTheme.typography.bodyMedium) }
             "lost" -> Note(null) { Text("Ответ не пришёл — проверьте на «Сейчас»", style = MaterialTheme.typography.bodyMedium) }
+            "failed" -> Note(MaterialTheme.colorScheme.errorContainer) { Text("Сервер не принял запись — напишите её ещё раз", style = MaterialTheme.typography.bodyMedium) }
             "question" -> Note(MaterialTheme.colorScheme.tertiaryContainer) {
                 Column {
                     Text("Уточните", style = MaterialTheme.typography.labelLarge)
                     Text(e.note ?: "", style = MaterialTheme.typography.titleMedium)
                 }
             }
-            else -> if (e.editable) ItemCard(e, recent, labels, onAction, editor)
+            else -> if (e.editable) ItemCard(e, recent, labels, onAction, editor, readOnly)
             else Note(null) { Text(e.note ?: "", style = MaterialTheme.typography.bodyLarge) }
         }
     }
@@ -165,7 +167,8 @@ fun dueOptions(today: LocalDate = LocalDate.now()): List<Pair<String, String?>> 
 
 // Карточка дела или идеи: что записалось и правка одним касанием.
 @Composable
-fun ItemCard(e: ChatEntry, recent: List<String>, labels: List<String>, onAction: (ChatEntry, ChatActions.Action) -> Unit, initialEditor: CardEditor = CardEditor.None) {
+// readOnly — экран блокировки: карточку видно, править — после разблокировки.
+fun ItemCard(e: ChatEntry, recent: List<String>, labels: List<String>, onAction: (ChatEntry, ChatActions.Action) -> Unit, initialEditor: CardEditor = CardEditor.None, readOnly: Boolean = false) {
     val c = MaterialTheme.colorScheme
     var editor by remember(e.id) { mutableStateOf(initialEditor) }
     val isTask = e.kind == "task"
@@ -184,7 +187,8 @@ fun ItemCard(e: ChatEntry, recent: List<String>, labels: List<String>, onAction:
                     if (e.cancelled) "Отменено" else if (isTask) "Дело" else "Идея",
                     style = MaterialTheme.typography.labelLarge, color = c.primary, modifier = Modifier.weight(1f)
                 )
-                if (e.cancelled) TextButton(onClick = { onAction(e, ChatActions.Action.Restore) }) { Text("Вернуть") }
+                if (readOnly) {}
+                else if (e.cancelled) TextButton(onClick = { onAction(e, ChatActions.Action.Restore) }) { Text("Вернуть") }
                 else TextButton(onClick = { onAction(e, ChatActions.Action.Cancel) }) {
                     Icon(Icons.Filled.Close, null, Modifier.size(18.dp)); Spacer(Modifier.width(4.dp)); Text("Отменить")
                 }
@@ -195,7 +199,7 @@ fun ItemCard(e: ChatEntry, recent: List<String>, labels: List<String>, onAction:
             } else Row(
                 // Нажатие на текст — правка: отдельная кнопка «Текст» не нужна.
                 Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
-                    .clickable(enabled = !e.cancelled, onClickLabel = "Изменить текст") { editor = CardEditor.Text }
+                    .clickable(enabled = !e.cancelled && !readOnly, onClickLabel = "Изменить текст") { editor = CardEditor.Text }
                     .padding(top = 4.dp, bottom = 16.dp, end = 8.dp),
                 verticalAlignment = Alignment.Top
             ) {
@@ -205,13 +209,13 @@ fun ItemCard(e: ChatEntry, recent: List<String>, labels: List<String>, onAction:
                     textDecoration = if (e.cancelled) TextDecoration.LineThrough else null,
                     modifier = Modifier.weight(1f)
                 )
-                if (!e.cancelled) Icon(Icons.Filled.Edit, null, Modifier.padding(start = 8.dp, top = 4.dp).size(18.dp), tint = c.onSurfaceVariant.copy(alpha = 0.6f))
+                if (!e.cancelled && !readOnly) Icon(Icons.Filled.Edit, null, Modifier.padding(start = 8.dp, top = 4.dp).size(18.dp), tint = c.onSurfaceVariant.copy(alpha = 0.6f))
             }
             if (e.fallback && !e.cancelled) Text(
                 "Не разобрано автоматически — проверьте сферу и срок",
                 style = MaterialTheme.typography.bodySmall, color = c.tertiary, modifier = Modifier.padding(bottom = 8.dp)
             )
-            if (!e.cancelled) {
+            if (!e.cancelled && !readOnly) {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     InputChip(
                         selected = editor == CardEditor.Sphere, onClick = { editor = if (editor == CardEditor.Sphere) CardEditor.None else CardEditor.Sphere },

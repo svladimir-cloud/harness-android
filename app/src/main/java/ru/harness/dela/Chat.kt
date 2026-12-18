@@ -53,7 +53,7 @@ data class ChatEntry(
 
     fun withIdea(i: Idea, cancelled: Boolean = false) = copy(
         state = "done", kind = "idea", itemId = i.id, title = i.text, sphere = i.sphere, sub = null,
-        label = i.label, due = null, time = null, note = null, cancelled = cancelled
+        label = i.label, due = null, time = null, note = null, cancelled = cancelled, fallback = false
     )
 
     fun withResult(r: CaptureResult): ChatEntry = when {
@@ -91,7 +91,12 @@ object ChatLog {
         // «Разбираю…» дольше двух минут — приложение закрылось, ответ потерян.
         val stale = System.currentTimeMillis() - 120_000
         val list = (0 until arr.length()).map { ChatEntry.from(arr.getJSONObject(it)) }.filter { today(it.at) }
-            .map { if (it.state == "sending" && it.at < stale) it.copy(state = "lost") else it }
+            .map {
+                if (it.state != "sending" || it.at >= stale) it
+                // Ещё в очереди телефона — уйдёт сама; нет — ответ потерян.
+                else if (Outbox.has(context, it.id)) it.copy(state = "pending").also { SyncWorker.kick(context) }
+                else it.copy(state = "lost")
+            }
         onMain {
             loaded = true
             if (list != entries.toList()) { entries.clear(); entries.addAll(list) }
@@ -135,6 +140,8 @@ object ChatLog {
 // идеи и «дело ↔ идея» — только с сетью. Ошибка — текстом для показа.
 class ChatActions(private val context: Context) {
     private val api = Api(context)
+    // Карточки, правка которых ещё идёт: повторное нажатие не создаёт второе дело или идею.
+    private val busy = mutableSetOf<String>()
 
     sealed interface Action {
         data class Sphere(val label: String) : Action
@@ -153,6 +160,7 @@ class ChatActions(private val context: Context) {
     // null — получилось; иначе — что сказать владельцу.
     suspend fun apply(e: ChatEntry, a: Action): String? {
         val id = e.itemId ?: return null
+        if (!busy.add(e.id)) return null
         Usage.log(context, "chat.card", "what" to name(a), "kind" to e.kind, "fallback" to e.fallback)
         return try {
             if (e.kind == "task") task(e, id, a) else idea(e, id, a)
@@ -169,6 +177,8 @@ class ChatActions(private val context: Context) {
                 } else "Нет сети — эту правку можно сделать, когда сеть появится"
             } else if (isLocked(context)) "Не удалось — разблокируйте телефон и попробуйте ещё раз"
             else ex.message ?: "Не удалось"
+        } finally {
+            busy.remove(e.id)
         }
     }
 
@@ -194,8 +204,11 @@ class ChatActions(private val context: Context) {
         if (a == Action.ToggleKind) {
             // Дело → идея: новая идея с тем же текстом и сферой, дело — удалить.
             val idea = api.createIdea(e.title ?: e.text, e.sphere)
-            api.setStatus(id, "deleted")
+            // Идея уже есть — карточка сразу ею, иначе повторное нажатие создаст вторую.
             ChatLog.update(context, e.id) { it.withIdea(idea) }
+            try { api.setStatus(id, "deleted") } catch (ex: Exception) {
+                if (Outbox.isOffline(ex)) Outbox.addPatch(context, id, JSONObject().put("status", "deleted")) else throw ex
+            }
             return
         }
         val t = api.patchRaw(id, taskPatch(a))
@@ -205,9 +218,13 @@ class ChatActions(private val context: Context) {
     private suspend fun idea(e: ChatEntry, id: Int, a: Action) {
         if (a == Action.ToggleKind) {
             // Идея → дело: новое дело без срока, идея — отменить.
-            val t = api.createTask(e.title ?: e.text, e.label ?: e.sphere)
-            api.patchIdea(id, JSONObject().put("status", "deleted"))
+            // Сфера, не подпись: у идеи подпись бывает «Сфера · тег», сервер её не примет.
+            val t = api.createTask(e.title ?: e.text, e.sphere)
             ChatLog.update(context, e.id) { it.withTask(t) }
+            try { api.patchIdea(id, JSONObject().put("status", "deleted")) } catch (ex: Exception) {
+                // Очереди для идей нет: дело записано, старую идею — убрать вручную.
+                throw Exception("Дело записано, а идея осталась — уберите её в «Идеях»")
+            }
             return
         }
         val body = when (a) {
