@@ -245,6 +245,7 @@ class ScreenshotTest {
     // Два круга: модель попросила расписание, затем ответила; у каждого — токены и цена.
     private val ctxRounds = org.json.JSONObject()
         .put("model", "deepseek-flash").put("tokens", 5300).put("rub", 0.0069)
+        .put("system", "Ты разбираешь короткие сообщения владельца…\nВиды ответа: …").put("systemTokens", 1650).put("systemRub", 0.0021)
         .put("rounds", org.json.JSONArray()
             .put(org.json.JSONObject().put("prompt", "Открытые дела с теми же словами: не найдено\n\nСообщение владельца: «когда последняя пара по сетям?»").put("reply", "{\"kind\":\"lookup\",\"need\":\"schedule\",\"from\":\"2026-12-19\",\"to\":\"2026-12-31\",\"query\":\"сет\"}").put("tokens", 2100).put("rub", 0.0027))
             .put(org.json.JSONObject().put("prompt", "Расписание, которое ты попросил (2026-12-19 — 2026-12-31, только «сет»):\nсб 26.12 12:05–13:35 — Безопасность сетей\n\nСообщение владельца: «когда последняя пара по сетям?»").put("reply", "{\"kind\":\"answer\",\"text\":\"Последняя пара по сетям — 26.12, 12:05–13:35.\"}").put("tokens", 3200).put("rub", 0.0042))).toString()

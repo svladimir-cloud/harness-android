@@ -67,6 +67,7 @@ data class ChatEntry(
                 val rounds = optJSONArray("rounds")
                 if (rounds != null && rounds.length() > 0) {
                     remove("prompt")
+                    if (has("system")) put("system", optString("system").take(8000))
                     for (i in 0 until rounds.length()) rounds.getJSONObject(i).let { it.put("prompt", it.optString("prompt").take(6000)) }
                 } else put("prompt", optString("prompt").take(8000))
             }.toString()
