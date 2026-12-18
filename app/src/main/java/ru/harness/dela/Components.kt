@@ -233,9 +233,9 @@ fun SectionTitle(text: String, count: Int? = null, color: Color = MaterialTheme.
 }
 
 @Composable
-fun Pill(text: String, container: Color, content: Color, leading: (@Composable () -> Unit)? = null) {
+fun Pill(text: String, container: Color, content: Color, leading: (@Composable () -> Unit)? = null, onClick: (() -> Unit)? = null) {
     Row(
-        Modifier.heightIn(min = 36.dp).background(container, CircleShape).padding(horizontal = 14.dp, vertical = 8.dp),
+        Modifier.heightIn(min = 36.dp).clip(CircleShape).background(container).then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier).padding(horizontal = 14.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         leading?.let { it(); Spacer(Modifier.width(8.dp)) }
@@ -262,14 +262,14 @@ fun ScreenHeader(title: String, overline: String, onFeedback: (() -> Unit)?, bel
 
 // Сводка дня под заголовком: сделано и события календаря — плашками.
 @Composable
-fun DaySummary(data: NowData) {
+fun DaySummary(data: NowData, onEvent: (Event) -> Unit = {}) {
     val c = MaterialTheme.colorScheme
     Spacer(Modifier.height(12.dp))
     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Pill("Сделано: ${data.doneToday}", c.secondaryContainer, c.onSecondaryContainer, leading = { Icon(Icons.Filled.Check, null, Modifier.size(18.dp), tint = c.onSecondaryContainer) })
         for (e in data.events) {
             val dot: (@Composable () -> Unit)? = e.sphere?.let { s -> @Composable { SphereDot(s, e.sub) } }
-            Pill(eventLine(e), c.surfaceContainerHigh, c.onSurface, leading = dot)
+            Pill(eventLine(e), c.surfaceContainerHigh, c.onSurface, leading = dot, onClick = { onEvent(e) })
         }
     }
 }

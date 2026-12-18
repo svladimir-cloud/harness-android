@@ -76,7 +76,8 @@ class NowActions(
     val onMove: (Task, String, String, String?) -> Unit = { _, _, _, _ -> },
     val onSphere: (Task, String) -> Unit = { _, _ -> },
     val onDelete: (Task) -> Unit = {},
-    val onOpen: (Task, String) -> Unit = { _, _ -> }
+    val onOpen: (Task, String) -> Unit = { _, _ -> },
+    val onEvent: (Event) -> Unit = {}
 )
 
 fun tomorrow(): String = LocalDate.now().plusDays(1).toString()
@@ -102,7 +103,7 @@ fun NowContent(
     PullToRefreshBox(isRefreshing = loading, onRefresh = actions.onRefresh, modifier = Modifier.fillMaxSize()) {
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 120.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             item(key = "header") {
-                ScreenHeader("Сейчас", data?.today?.let { fullDate(it) } ?: "", onFeedback) { if (data != null) DaySummary(data) }
+                ScreenHeader("Сейчас", data?.today?.let { fullDate(it) } ?: "", onFeedback) { if (data != null) DaySummary(data, actions.onEvent) }
             }
             error?.let { item(key = "error") { StatusBanner(it) } }
             pendingItems(pending)
@@ -447,3 +448,37 @@ fun ScopeChoice(kind: String, onPick: (String?) -> Unit) {
         }
     }
 }
+
+// Карточка мероприятия: время, место и описание (там предмет, преподаватель, ссылки). Только просмотр.
+@Composable
+fun EventSheetContent(e: Event, onLink: (String) -> Unit) {
+    val c = MaterialTheme.colorScheme
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            e.sphere?.let { SphereDot(it, e.sub); Spacer(Modifier.width(8.dp)) }
+            Text("Мероприятие" + (e.label?.let { " · $it" } ?: ""), style = MaterialTheme.typography.labelLarge, color = c.onSurfaceVariant)
+        }
+        Text(e.title, style = MaterialTheme.typography.headlineSmall)
+        Text(eventWhen(e), style = MaterialTheme.typography.titleMedium)
+        if (e.location.isNotBlank()) Text("Место: ${e.location}", style = MaterialTheme.typography.bodyLarge)
+        if (e.description.isNotBlank()) Surface(color = c.surfaceContainerHigh, shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp)) {
+            androidx.compose.foundation.text.selection.SelectionContainer {
+                Text(e.description, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.fillMaxWidth().padding(16.dp))
+            }
+        } else Text("Описания нет", style = MaterialTheme.typography.bodyMedium, color = c.onSurfaceVariant)
+        eventLinks(e).forEach { u ->
+            OutlinedButton(onClick = { onLink(u) }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                Text("Открыть ${u.substringAfter("://").substringBefore('/')}", maxLines = 1)
+            }
+        }
+    }
+}
+
+fun eventWhen(e: Event): String {
+    if (e.allDay) return "весь день"
+    val f = java.text.SimpleDateFormat("HH:mm", java.util.Locale("ru"))
+    return "${f.format(java.util.Date(e.start))}–${f.format(java.util.Date(e.end))}"
+}
+
+fun eventLinks(e: Event): List<String> =
+    Regex("""https?://[^\s<>"']+""").findAll(e.location + "\n" + e.description).map { it.value.trimEnd('.', ',', ')', ';') }.distinct().take(3).toList()

@@ -262,6 +262,12 @@ class ScreenshotTest {
             }
         }
     }
+    // Карточка мероприятия: нажатие на событие под заголовком «Сейчас».
+    @Test fun event_sheet() = shot("05l-event-sheet") {
+        val e = Event("ИИИБ-21 лек", System.currentTimeMillis() + 3_600_000, System.currentTimeMillis() + 9_000_000, false, "Учёба", null,
+            "ауд. 305", "Дисциплина: Безопасность сетей\nПреподаватель: Петров П. П.\nКурс: https://example.org/course", "Учёба")
+        overScrim({ now() }) { BottomSheetSurface { EventSheetContent(e) {} } }
+    }
     // Удаление повторяющегося дела: выбор, как в Google Календаре.
     @Test fun scope_delete() = shot("05k-scope-delete") {
         overScrim({ now() }) {
