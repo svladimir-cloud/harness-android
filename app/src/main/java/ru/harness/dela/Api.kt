@@ -181,6 +181,8 @@ class Api(private val context: Context) {
             "done" -> "✅ Готово: ${o.getJSONObject("task").optString("title")}"
             "move" -> o.getJSONObject("task").let { t -> "↪ ${t.optString("title")}: ${t.optStringOrNull("due") ?: "без срока"}" }
             "duplicate" -> "Уже есть: ${o.getJSONObject("task").optString("title")}"
+            // Заметка дописана к делу (сервер, шаг 16 в harness-app).
+            "note" -> o.getJSONObject("task").let { t -> "📝 Заметка к «${t.optString("title")}»: ${t.optString("notes").lines().lastOrNull { it.isNotBlank() }.orEmpty()}" }
             else -> ""
         }
         CaptureResult(
