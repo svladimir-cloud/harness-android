@@ -1,0 +1,14 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <!-- Одноцветная версия для тематических значков Android 13+. -->
+    <path android:fillColor="#FFFFFF" android:strokeColor="#FFFFFF" android:strokeWidth="6" android:strokeLineJoin="round"
+        android:pathData="M59.46,29.60 A25,25 0 0 1 78.40,48.54 L69.06,48.61 A16,16 0 0 0 59.39,38.94 Z" />
+    <path android:fillColor="#FFFFFF" android:strokeColor="#FFFFFF" android:strokeWidth="6" android:strokeLineJoin="round"
+        android:pathData="M78.40,59.46 A25,25 0 0 1 59.46,78.40 L59.39,69.06 A16,16 0 0 0 69.06,59.39 Z" />
+    <path android:fillColor="#FFFFFF" android:strokeColor="#FFFFFF" android:strokeWidth="6" android:strokeLineJoin="round"
+        android:pathData="M48.54,78.40 A25,25 0 0 1 29.60,59.46 L38.94,59.39 A16,16 0 0 0 48.61,69.06 Z" />
+    <path android:fillColor="#FFFFFF" android:strokeColor="#FFFFFF" android:strokeWidth="6" android:strokeLineJoin="round"
+        android:pathData="M29.60,48.54 A25,25 0 0 1 48.54,29.60 L48.61,38.94 A16,16 0 0 0 38.94,48.61 Z" />
+    <path android:fillColor="#FFFFFF" android:pathData="M54,47.5a6.5,6.5 0,1 1,0 13a6.5,6.5 0,1 1,0 -13z" />
+</vector>

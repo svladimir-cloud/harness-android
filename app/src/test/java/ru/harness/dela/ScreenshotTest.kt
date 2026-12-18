@@ -256,6 +256,35 @@ class ScreenshotTest {
     }
 
     @OptIn(ExperimentalGlanceApi::class)
+    // Значок приложения: круглая маска, на светлых и тёмных обоях, и одноцветный (тематический).
+    @Test fun app_icon() {
+        val ctx: Context = RuntimeEnvironment.getApplication()
+        val size = 216
+        val bmp = Bitmap.createBitmap(size * 3 + 64, size + 32, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bmp)
+        canvas.drawColor(0xFFB9C7D6.toInt())
+        canvas.drawRect(size + 32f, 0f, size * 2 + 48f, size + 32f, android.graphics.Paint().apply { color = 0xFF20262A.toInt() })
+        fun draw(x: Int, layers: List<Int>, tint: Int? = null) {
+            val path = android.graphics.Path().apply { addCircle(x + size / 2f, 16 + size / 2f, size / 2f, android.graphics.Path.Direction.CW) }
+            canvas.save(); canvas.clipPath(path)
+            if (tint != null) canvas.drawColor(0xFF2C3230.toInt())
+            // Лаунчер показывает центральные 72 из 108 dp: слой рисуем крупнее маски.
+            val big = size * 108 / 72
+            val off = (big - size) / 2
+            layers.forEach { id ->
+                val d = ctx.getDrawable(id)!!.mutate()
+                if (tint != null) d.setTint(tint)
+                d.setBounds(x - off, 16 - off, x - off + big, 16 - off + big); d.draw(canvas)
+            }
+            canvas.restore()
+        }
+        val both = listOf(R.drawable.ic_launcher_background, R.drawable.ic_launcher_foreground)
+        draw(16, both)
+        draw(size + 40, both)
+        draw(size * 2 + 48, listOf(R.drawable.ic_launcher_monochrome), tint = 0xFFA3F2DA.toInt())
+        bmp.captureRoboImage("build/outputs/roborazzi/18-app-icon.png")
+    }
+
     private fun widgetShot(name: String, widthDp: Int, heightDp: Int, night: Boolean = false, content: @Composable () -> Unit) {
         colors()
         if (night) RuntimeEnvironment.setQualifiers("+night")
