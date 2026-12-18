@@ -68,6 +68,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -136,9 +137,12 @@ fun DoneCircle(color: Color, onClick: () -> Unit) {
     ) { Box(Modifier.size(24.dp).border(2.5.dp, color, CircleShape)) }
 }
 
+fun isOverdue(t: Task): Boolean = t.due != null && t.due < LocalDate.now().toString()
+
 fun taskMeta(t: Task, group: String, showSphere: Boolean = true): String = listOfNotNull(
     if (showSphere) t.label else null,
-    t.due?.let { if (group == "today" || it == LocalDate.now().toString()) null else ruDate(it) },
+    // У просроченного время — здесь, рядом с датой (крупно справа — только сегодня и вперёд).
+    t.due?.let { if (it == LocalDate.now().toString()) null else ruDate(it) + (if (isOverdue(t) && t.time != null) ", ${t.time}" else "") },
     if (t.attachments > 0) "${t.attachments} влож." else null,
     if (t.unsorted) "не разобрано — проверьте сферу" else null
 ).joinToString(" · ")
@@ -185,10 +189,10 @@ fun TaskCard(
                     val meta = taskMeta(t, group, showSphere)
                     if (meta.isNotEmpty()) Text(
                         meta, style = MaterialTheme.typography.bodyMedium,
-                        color = if (group == "overdue") MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
+                        color = if (isOverdue(t)) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
-                t.time?.let { Text(it, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary) }
+                t.time?.takeIf { !isOverdue(t) }?.let { Text(it, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary) }
             }
         }
     }
@@ -293,17 +297,22 @@ fun EmptyState(icon: ImageVector, title: String, text: String) {
 
 // Плитка сферы: название, число, строка-подсказка. Выбранная — круглее и тоном.
 @Composable
-fun SphereTile(sphere: String, count: Int, next: String, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
+// accent — плитка не сферы, а списка («Сегодня», «Просроченное»): свой цвет точки и тона.
+fun SphereTile(sphere: String, count: Int, next: String, selected: Boolean, modifier: Modifier, accent: Color? = null, onClick: () -> Unit) {
     val c = MaterialTheme.colorScheme
     Surface(
         onClick = onClick,
         shape = RoundedCornerShape(if (selected) 32.dp else 20.dp),
-        color = if (selected) c.secondaryContainer else sphereTint(sphere, null, 0.14f),
+        color = when {
+            accent != null -> lerp(c.surfaceContainerLow, accent, if (selected) 0.30f else 0.14f)
+            selected -> c.secondaryContainer
+            else -> sphereTint(sphere, null, 0.14f)
+        },
         modifier = modifier.heightIn(min = 120.dp)
     ) {
         Column(Modifier.padding(horizontal = 16.dp, vertical = 20.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                SphereDot(sphere, size = 12.dp)
+                if (accent != null) Box(Modifier.size(12.dp).background(accent, CircleShape)) else SphereDot(sphere, size = 12.dp)
                 Spacer(Modifier.width(8.dp))
                 Text(sphere, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                 if (selected) Icon(Icons.Filled.KeyboardArrowUp, "Свернуть", Modifier.size(20.dp))

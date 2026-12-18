@@ -102,8 +102,8 @@ class ScreenshotTest {
         AppFrame(tab = tab, onTab = {}, snackbar = SnackbarHostState(), fab = { if (tab == 0 || tab == 2) CaptureFab {} }, content = content)
 
     @Composable
-    private fun now(data: NowData? = busyDay(), error: String? = null, pending: List<String> = emptyList(), sphere: String? = null, peekId: Int? = null, peek: androidx.compose.ui.unit.Dp = 120.dp) =
-        frame { NowContent(data, false, error, NowActions(), {}, pending, initialSphere = sphere, peekId = peekId, peek = peek) }
+    private fun now(data: NowData? = busyDay(), error: String? = null, pending: List<String> = emptyList(), sphere: String? = null, peekId: Int? = null, peek: androidx.compose.ui.unit.Dp = 120.dp, groups: Set<String> = setOf("today")) =
+        frame { NowContent(data, false, error, NowActions(), {}, pending, initialSphere = sphere, peekId = peekId, peek = peek, openGroups = groups) }
 
     @Composable
     private fun overScrim(back: @Composable () -> Unit, sheet: @Composable () -> Unit) {
@@ -166,8 +166,9 @@ class ScreenshotTest {
     // --- «Сейчас»
     @Test fun now_busy() = shot("01-now-busy") { now() }
     @Test fun now_tile_open() = shot("01b-now-tile-open") { now(sphere = "Преподавание") }
-    @Test fun now_swipe() = shot("01c-now-swipe-done") { now(peekId = 2) }
-    @Test fun now_swipe_later() = shot("01d-now-swipe-tomorrow") { now(peekId = 2, peek = (-120).dp) }
+    @Test fun now_swipe() = shot("01c-now-swipe-done") { now(peekId = 4) }
+    @Test fun now_swipe_later() = shot("01d-now-swipe-tomorrow") { now(peekId = 4, peek = (-120).dp) }
+    @Test fun now_both_lists() = shot("01e-now-today-and-overdue") { now(groups = setOf("today", "overdue")) }
     @Test fun task_sheet() = shot("02-task-sheet") {
         val t = busyDay().groups[2].items[0]
         overScrim({ now() }) { BottomSheetSurface { TaskSheetContent(t, "today", recent, labels, {}, { _, _ -> }, {}, {}) } }
