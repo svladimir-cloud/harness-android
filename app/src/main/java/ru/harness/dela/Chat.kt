@@ -60,7 +60,9 @@ data class ChatEntry(
     )
 
     // Контекст — не больше 8 тыс. знаков: чат за день переписывается целиком при каждой правке.
-    fun withResult(r: CaptureResult): ChatEntry = withResultOnly(r).copy(ctx = r.context?.take(8000))
+    fun withResult(r: CaptureResult): ChatEntry = withResultOnly(r).copy(ctx = r.context?.let { c ->
+        runCatching { JSONObject(c).apply { put("prompt", optString("prompt").take(8000)) }.toString() }.getOrNull()
+    })
 
     private fun withResultOnly(r: CaptureResult): ChatEntry = when {
         r.kind == "unclear" -> copy(state = "question", note = r.question)
