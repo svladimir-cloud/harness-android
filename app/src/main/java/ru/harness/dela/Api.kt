@@ -23,7 +23,9 @@ data class Task(
     val fromWife: Boolean,
     val attachments: Int,
     // Повтор серии (day, week, 2week, month, year); null — разовое дело.
-    val repeat: String? = null
+    val repeat: String? = null,
+    // Номер серии повтора: у всех повторений одной серии он общий.
+    val series: Int? = null
 ) {
     // Запись, которую сервер не разобрал сам (дело с пометкой в заметке).
     val unsorted: Boolean get() = notes.startsWith("Не разобрано автоматически")
@@ -41,7 +43,8 @@ data class Task(
             status = o.optString("status"),
             fromWife = o.optStringOrNull("from") == "wife",
             attachments = o.optInt("attachments"),
-            repeat = o.optStringOrNull("repeat")
+            repeat = o.optStringOrNull("repeat"),
+            series = if (o.isNull("series")) null else o.optInt("series").takeIf { it > 0 }
         )
     }
 }

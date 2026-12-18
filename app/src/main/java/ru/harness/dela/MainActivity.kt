@@ -189,37 +189,43 @@ fun NowScreen(resumeTick: Int, snackbar: SnackbarHostState, labels: List<String>
     var pending by remember { mutableStateOf(Outbox.pendingCaptures(context)) }
     var open by remember { mutableStateOf<Pair<Task, String>?>(null) }
 
+    suspend fun load() {
+        loading = true
+        val started = System.currentTimeMillis()
+        try {
+            data = api.now()
+            pending = Outbox.pendingCaptures(context)
+            error = null
+            Usage.log(context, "now.loaded", "ms" to (System.currentTimeMillis() - started))
+        } catch (e: Exception) {
+            // Без сети — последний сохранённый список (с правками из очереди).
+            Prefs.cachedNow(context)?.let { c -> runCatching { NowData.parse(c) }.getOrNull()?.let { data = it } }
+            error = if (Outbox.isOffline(e)) "Нет сети — показан сохранённый список, записи отправлю позже" else (e.message ?: "Не получилось обновить")
+        } finally {
+            loading = false
+        }
+    }
+
     fun reload() {
         pending = Outbox.pendingCaptures(context)
         if (Outbox.all(context).isNotEmpty()) SyncWorker.kick(context)
-        scope.launch {
-            loading = true
-            val started = System.currentTimeMillis()
-            try {
-                data = api.now()
-                pending = Outbox.pendingCaptures(context)
-                error = null
-                Usage.log(context, "now.loaded", "ms" to (System.currentTimeMillis() - started))
-            } catch (e: Exception) {
-                // Без сети — последний сохранённый список (с правками из очереди).
-                Prefs.cachedNow(context)?.let { c -> runCatching { NowData.parse(c) }.getOrNull()?.let { data = it } }
-                error = if (Outbox.isOffline(e)) "Нет сети — показан сохранённый список, записи отправлю позже" else (e.message ?: "Не получилось обновить")
-            } finally {
-                loading = false
-            }
-        }
+        scope.launch { load() }
     }
 
     LaunchedEffect(resumeTick) { reload() }
 
     // Действие с делом → сервер; без сети — в очередь и сразу на экран и в виджет.
-    fun act(name: String, t: Task, body: JSONObject, undoBody: JSONObject?, message: String?) {
+    // after — сообщение по ответу сервера и свежему списку (null — обычное message).
+    fun act(name: String, t: Task, body: JSONObject, undoBody: JSONObject?, message: String?, after: ((Task, NowData?) -> String?)? = null) {
         scope.launch {
             try {
-                api.patchRaw(t.id, body)
+                val res = api.patchRaw(t.id, body)
                 Usage.log(context, name, "source" to "app")
-                reload()
+                pending = Outbox.pendingCaptures(context)
+                if (Outbox.all(context).isNotEmpty()) SyncWorker.kick(context)
+                load()
                 RefreshWorker.refreshNow(context)
+                val message = after?.invoke(res, data) ?: message
                 if (message != null) {
                     val r = snackbar.showSnackbar(message, actionLabel = if (undoBody != null) "Отменить" else null, duration = SnackbarDuration.Short)
                     if (r == SnackbarResult.ActionPerformed && undoBody != null) {
@@ -263,7 +269,12 @@ fun NowScreen(resumeTick: Int, snackbar: SnackbarHostState, labels: List<String>
     val actions = NowActions(
         onRefresh = { reload(); Usage.log(context, "now.refresh") },
         onTile = { opened -> Usage.log(context, "now.tile", "open" to opened) },
-        onDone = { t -> act("task.done", t, JSONObject().put("status", "done"), JSONObject().put("status", "open"), "Готово: ${t.title}") },
+        // У повтора следующее дело обычно через неделю или месяц, вне «Сегодня» — говорим, где оно.
+        onDone = { t ->
+            act("task.done", t, JSONObject().put("status", "done"), JSONObject().put("status", "open"), "Готово: ${t.title}") { _, d ->
+                t.series?.let { s -> d?.let { nextInSeries(it, s, t.id) } }?.let { n -> "Готово. Следующее — ${ruDate(n.due!!)}, в «${n.label}»" }
+            }
+        },
         onMove = { t, group, to, due ->
             Usage.log(context, "task.move_to", "to" to to, "group" to group)
             // Отмена переноса возвращает прежние дату и время.
@@ -319,7 +330,10 @@ fun NowScreen(resumeTick: Int, snackbar: SnackbarHostState, labels: List<String>
                     onRepeat = { rule ->
                         open = null
                         act("task.repeat", t, JSONObject().put("repeat", rule ?: JSONObject.NULL), JSONObject().put("repeat", t.repeat ?: JSONObject.NULL),
-                            rule?.let { "Повтор: ${repeatLabel(it)}" } ?: "Больше не повторяется")
+                            rule?.let { "Повтор: ${repeatLabel(it)}" } ?: "Больше не повторяется") { res, _ ->
+                            // Сервер без серий молча пропускает поле — говорим честно.
+                            if (rule != null && res.repeat != rule) "Повтор не сохранился: сервер его ещё не умеет — нужно обновить сервер" else null
+                        }
                     },
                     onToIdea = {
                         open = null

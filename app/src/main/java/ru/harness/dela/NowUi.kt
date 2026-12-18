@@ -401,6 +401,10 @@ fun IdeaSheetContent(
 // и ближайшее следующее, со значком ↻; остальные — на своих датах, когда до них дойдёт.
 fun repKey(t: Task): String = t.title.lowercase().replace(Regex("[\\s.,;:!?«»\"'()-]+"), " ").trim()
 // Возвращает: какие скрыть и сколько одинаковых у каждого из группы.
+// Ближайшее открытое повторение серии, кроме только что сделанного дела.
+fun nextInSeries(d: NowData, series: Int, exceptId: Int): Task? =
+    d.groups.flatMap { it.items }.filter { it.series == series && it.id != exceptId && it.due != null }.minByOrNull { it.due!! }
+
 fun repeatsOf(tasks: List<Task>): Pair<Set<Int>, Map<Int, Int>> {
     val groups = tasks.groupBy(::repKey).values.filter { it.size > 1 }
     val hide = mutableSetOf<Int>()
