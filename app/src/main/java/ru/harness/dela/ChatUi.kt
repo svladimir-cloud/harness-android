@@ -384,6 +384,18 @@ fun ContextBody(ctx: String?) {
             costLabel(o.optLongOrNull("tokens"), o.optDoubleOrNull("rub"))
         ).joinToString(" · ")
         if (head.isNotEmpty()) Text(head, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        // Инструкция модели — одна на все круги, свёрнута; доля — оценка сервера по знакам.
+        o.optStringOrNull("system")?.let { sys ->
+            var open by remember { mutableStateOf(false) }
+            val st = o.optLongOrNull("systemTokens")
+            val share = st?.let { s -> rounds.firstOrNull()?.tokens?.takeIf { it > 0 }?.let { (100 * s / it).toInt() } }
+            val label = listOfNotNull("Инструкция модели — уходит в каждом круге", costLabel(st, o.optDoubleOrNull("systemRub"))?.let { "≈$it" }, share?.let { "≈$it% круга" }).joinToString(" · ")
+            Text((if (open) "▾ " else "▸ ") + label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.padding(top = 12.dp).clickable { open = !open })
+            if (open) Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh, shape = RoundedCornerShape(12.dp), modifier = Modifier.padding(top = 4.dp)) {
+                Text(sys, style = mono, modifier = Modifier.padding(10.dp))
+            }
+        }
         rounds.forEachIndexed { i, r ->
             if (rounds.size > 1) Text(listOfNotNull("Круг ${i + 1}", costLabel(r.tokens, r.rub)).joinToString(" · "), style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 16.dp))
             Text("Запрос (дела и сообщение)", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 12.dp, bottom = 4.dp))
