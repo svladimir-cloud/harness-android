@@ -278,7 +278,16 @@ fun NowScreen(resumeTick: Int, snackbar: SnackbarHostState, labels: List<String>
         onOpen = { t, group -> open = t to group; Usage.log(context, "task.open", "group" to group) }
     )
 
-    NowContent(data = data, loading = loading, error = error, actions = actions, onFeedback = onFeedback, pending = pending)
+    val groupPrefs = remember { Prefs.plain(context) }
+    NowContent(
+        data = data, loading = loading, error = error, actions = actions, onFeedback = onFeedback, pending = pending,
+        openGroups = remember { groupPrefs.getStringSet("open_groups", null)?.toSet() ?: setOf("today") },
+        onGroup = { key, isOpen ->
+            val cur = groupPrefs.getStringSet("open_groups", null)?.toSet() ?: setOf("today")
+            groupPrefs.edit().putStringSet("open_groups", if (isOpen) cur + key else cur - key).apply()
+            Usage.log(context, "group.toggle", "group" to key, "open" to isOpen)
+        }
+    )
 
     open?.let { (t, group) ->
         ModalBottomSheet(

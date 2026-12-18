@@ -20,7 +20,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Delete
@@ -34,7 +33,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -47,7 +45,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import java.time.LocalDate
 
-// Экран «Сейчас» («плитки сфер»): срочное сверху (три дела и «Ещё»), остальное —
+// Экран «Сейчас» (как в вебе): сверху плитки «Сегодня» и «Просроченное», ниже — все дела
 // плитками по сферам; нажатие на плитку раскрывает её дела. Данные и действия
 // снаружи — экран можно снять на скриншот.
 
@@ -62,7 +60,6 @@ class NowActions(
     val onOpen: (Task, String) -> Unit = { _, _ -> }
 )
 
-private val urgentKeys = setOf("wife", "overdue", "today")
 fun tomorrow(): String = LocalDate.now().plusDays(1).toString()
 
 @Composable
@@ -75,10 +72,13 @@ fun NowContent(
     pending: List<String> = emptyList(),
     initialSphere: String? = null,
     peekId: Int? = null,
-    peek: Dp = 120.dp
+    peek: Dp = 120.dp,
+    // Раскрытые списки сверху («today», «overdue») — хранит MainActivity, как веб в localStorage.
+    openGroups: Set<String> = setOf("today"),
+    onGroup: (String, Boolean) -> Unit = { _, _ -> }
 ) {
     var selected by remember { mutableStateOf(initialSphere) }
-    var allUrgentOpen by remember { mutableStateOf(false) }
+    var opened by remember { mutableStateOf(openGroups) }
     val c = MaterialTheme.colorScheme
     PullToRefreshBox(isRefreshing = loading, onRefresh = actions.onRefresh, modifier = Modifier.fillMaxSize()) {
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 120.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -101,30 +101,38 @@ fun NowContent(
                 return@LazyColumn
             }
 
-            val urgentAll = data.groups.filter { it.key in urgentKeys }.flatMap { g -> g.items.map { g.key to it } }
-            if (urgentAll.isNotEmpty()) item(key = "urgent") {
-                val urgent = if (allUrgentOpen) urgentAll else urgentAll.take(3)
-                // Воздушнее: мягкий фон блока, между делами — просвет.
-                Surface(color = c.primaryContainer.copy(alpha = 0.55f), shape = RoundedCornerShape(28.dp), modifier = Modifier.fillMaxWidth().padding(top = 20.dp)) {
-                    // Без заголовка: блок и так выделен цветом и стоит первым.
-                    Column(Modifier.padding(10.dp)) {
-                        urgent.forEachIndexed { i, (key, t) ->
-                            NowCard(actions, key, t, i, urgent.size, peekId, peek, outer = 20.dp)
-                            if (i < urgent.size - 1) Spacer(Modifier.height(4.dp))
+            // Сверху — две плитки-списка, как в вебе: «Сегодня» (раскрыта сама) и «Просроченное».
+            // Каждая раскрывается отдельно; пустые не показываются.
+            val all = data.groups.flatMap { g -> g.items.map { g.key to it } }
+            val todayStr = data.today
+            val lists = listOf(
+                Triple("today", "Сегодня", all.filter { it.second.due == todayStr }.sortedBy { it.second.time ?: "99" }),
+                Triple("overdue", "Просроченное", all.filter { isOverdue(it.second) }.sortedWith(compareBy({ it.second.due }, { it.second.time ?: "99" })))
+            ).filter { it.third.isNotEmpty() }
+            if (lists.isNotEmpty()) {
+                item(key = "lists") {
+                    Row(Modifier.fillMaxWidth().padding(top = 20.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        for ((key, name, list) in lists) {
+                            val on = key in opened
+                            SphereTile(name, list.size, list.first().second.title, on, Modifier.weight(1f), accent = if (key == "today") c.primary else c.error) {
+                                opened = if (on) opened - key else opened + key
+                                onGroup(key, !on)
+                            }
                         }
-                        if (urgentAll.size > 3) TextButton(onClick = { allUrgentOpen = !allUrgentOpen }, modifier = Modifier.padding(start = 4.dp).heightIn(min = 48.dp)) {
-                            Text(if (allUrgentOpen) "Свернуть" else "Ещё ${urgentAll.size - 3}", color = c.onPrimaryContainer)
-                        }
-                        if (urgentAll.size <= 3) Spacer(Modifier.height(8.dp))
+                        if (lists.size == 1) Spacer(Modifier.weight(1f))
                     }
+                }
+                for ((key, name, list) in lists) if (key in opened) {
+                    item(key = "h-$key") { SectionTitle(name, list.size) }
+                    itemsIndexed(list, key = { _, p -> "$key-${p.second.id}" }) { i, (g, t) -> NowCard(actions, g, t, i, list.size, peekId, peek) }
                 }
             }
 
-            // Остальное — по сферам: плитка = сфера, число дел и ближайшее.
-            val rest = data.groups.filter { it.key !in urgentKeys }.flatMap { g -> g.items.map { g.key to it } }
-            val bySphere = rest.groupBy { it.second.sphere }
+            // По сферам — все открытые дела, срочные тоже: каждая сфера видна. Больше дел — выше.
+            val bySphere = all.groupBy { it.second.sphere }.mapValues { (_, l) -> l.sortedWith(compareBy({ it.second.due ?: "9" }, { it.second.time ?: "99" })) }
+                .entries.sortedByDescending { it.value.size }.associate { it.key to it.value }
             if (bySphere.isNotEmpty()) {
-                item(key = "h-spheres") { SectionTitle("По сферам", rest.size) }
+                item(key = "h-spheres") { SectionTitle("По сферам", all.size) }
                 tilesInRows(bySphere.keys.toList()) { sphere ->
                     val list = bySphere.getValue(sphere)
                     SphereTile(sphere, list.size, list.first().second.title, selected == sphere, Modifier.weight(1f)) {
