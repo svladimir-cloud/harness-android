@@ -1,23 +1,23 @@
-# claude/dreamy-mendel-rhjx6i @ 8719892
+# claude/dreamy-mendel-rhjx6i @ 69d685c
 
-- время: 2026-12-18T08:43:06Z
+- время: 2026-12-18T09:13:27Z
 - сборка: success
-- запуск: https://github.com/svladimir-cloud/harness-android/actions/runs/50259001058
+- запуск: https://github.com/svladimir-cloud/harness-android/actions/runs/50263786028
 
 ## Ошибки
 ```
 ```
 ## Хвост
 ```
-> Task :app:compileDebugJavaWithJavac NO-SOURCE
 
 > Task :app:compileReleaseKotlin
 w: file:///home/runner/work/harness-android/harness-android/app/src/main/java/ru/harness/dela/CaptureActivity.kt:107:141 'static field SOFT_INPUT_ADJUST_RESIZE: Int' is deprecated. Deprecated in Java.
 
-> Task :app:bundleDebugClassesToRuntimeJar
-> Task :app:processDebugJavaRes
-> Task :app:bundleDebugClassesToCompileJar
 > Task :app:compileReleaseJavaWithJavac NO-SOURCE
+> Task :app:compileDebugJavaWithJavac NO-SOURCE
+> Task :app:bundleDebugClassesToRuntimeJar
+> Task :app:bundleDebugClassesToCompileJar
+> Task :app:processDebugJavaRes
 > Task :app:compileDebugUnitTestKotlin
 > Task :app:dexBuilderRelease
 > Task :app:compileDebugUnitTestJavaWithJavac NO-SOURCE
@@ -37,7 +37,7 @@ w: file:///home/runner/work/harness-android/harness-android/app/src/main/java/ru
 > Task :app:packageRelease
 > Task :app:createReleaseApkListingFileRedirect
 > Task :app:assembleRelease
-gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/gradle-1797583300248.json
+gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/gradle-1797585131224.json
 
 [Incubating] Problems report is available at: file:///home/runner/work/harness-android/harness-android/build/reports/problems/problems-report.html
 
@@ -47,6 +47,6 @@ You can use '--warning-mode all' to show the individual deprecation warnings and
 
 For more on this, please refer to https://docs.gradle.org/8.14.3/userguide/command_line_interface.html#sec:command_line_warnings in the Gradle documentation.
 
-BUILD SUCCESSFUL in 1m 29s
+BUILD SUCCESSFUL in 1m 19s
 75 actionable tasks: 75 executed
 ```
