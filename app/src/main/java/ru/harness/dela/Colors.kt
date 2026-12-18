@@ -7,9 +7,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
 import org.json.JSONObject
 
-// Цвета сфер. Порядок выбора: свой цвет из настроек (хранится на телефоне) →
-// цвет по умолчанию (как в Google Календаре владельца) → colorId с сервера
-// (colors.json) → серый.
+// Цвета сфер. Порядок выбора: цвет, выбранный на телефоне, пока сервер его не
+// принял (или старый сервер без цветов) → цвет с сервера (/spheres → hex: свой
+// выбор владельца, общий с веб-версией, или как в календаре) → цвет по
+// умолчанию → colorId календаря (colors.json) → серый.
 object SphereColors {
     class Swatch(val name: String, val argb: Long)
 
@@ -45,11 +46,27 @@ object SphereColors {
 
     // Своё состояние Compose: экраны перерисуются сразу после выбора в настройках.
     var custom by mutableStateOf<Map<String, Long>>(emptyMap())
+    var serverHex by mutableStateOf<Map<String, Long>>(emptyMap())
+    var serverCustom by mutableStateOf<Set<String>>(emptySet())
+
+    fun hex(argb: Long): String = "#%06X".format(argb and 0xFFFFFF)
+    private fun parseHex(s: String): Long? = Regex("^#[0-9A-Fa-f]{6}$").takeIf { it.matches(s) }?.let { 0xFF000000 or s.substring(1).toLong(16) }
+
+    /** Цвета из ответа /spheres; false — сервер ещё не умеет хранить цвета. */
+    fun loadServer(o: JSONObject): Boolean {
+        val h = o.optJSONObject("hex") ?: return false
+        serverHex = h.keys().asSequence().mapNotNull { k -> parseHex(h.getString(k))?.let { k to it } }.toMap()
+        val c = o.optJSONArray("custom")
+        serverCustom = (0 until (c?.length() ?: 0)).map { c!!.getString(it) }.toSet()
+        return true
+    }
+
+    fun isCustom(key: String) = key in custom || key in serverCustom
 
     /** Ключ: «Преподавание (ФМШ)» или сфера — как в colors.json. */
     fun key(sphere: String, sub: String?) = if (sub != null) "$sphere ($sub)" else sphere
 
-    private fun byKey(k: String): Long? = custom[k] ?: defaults[k] ?: colorIds[k]?.let { google[it] }
+    private fun byKey(k: String): Long? = custom[k] ?: serverHex[k] ?: defaults[k] ?: colorIds[k]?.let { google[it] }
 
     fun argb(sphere: String, sub: String?): Long =
         (if (sub != null) byKey(key(sphere, sub)) else null) ?: byKey(sphere) ?: FALLBACK
@@ -64,7 +81,7 @@ object SphereColors {
         }.getOrDefault(emptyMap())
     }
 
-    /** argb = null — вернуть цвет по умолчанию. */
+    /** Цвет только на телефоне — для старого сервера. argb = null — вернуть цвет по умолчанию. */
     fun set(context: Context, key: String, argb: Long?) {
         custom = if (argb == null) custom - key else custom + (key to argb)
         val o = JSONObject()

@@ -61,4 +61,20 @@ class ParseTest {
         assertEquals(0xFF2A9D8F, SphereColors.argb("Преподавание", "Гимназия"))
         SphereColors.custom = emptyMap()
     }
+
+    @Test
+    fun sphereColorFromServer() {
+        SphereColors.custom = emptyMap()
+        val ok = SphereColors.loadServer(org.json.JSONObject("""{"hex":{"Дом":"#2A9D8F","Преподавание (Гимназия)":"#967468"},"custom":["Дом"]}"""))
+        assertEquals(true, ok)
+        assertEquals(0xFF2A9D8F, SphereColors.argb("Дом", null))
+        assertEquals(true, SphereColors.isCustom("Дом"))
+        assertEquals("#2A9D8F", SphereColors.hex(0xFF2A9D8F))
+        // Выбранный на телефоне, но ещё не принятый сервером — важнее.
+        SphereColors.custom = mapOf("Дом" to 0xFFE15E7D)
+        assertEquals(0xFFE15E7D, SphereColors.argb("Дом", null))
+        // Старый сервер без hex — цвета сервера не трогаем.
+        assertEquals(false, SphereColors.loadServer(org.json.JSONObject("{}")))
+        SphereColors.custom = emptyMap(); SphereColors.serverHex = emptyMap(); SphereColors.serverCustom = emptySet()
+    }
 }

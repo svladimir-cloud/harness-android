@@ -126,10 +126,29 @@ class Api(private val context: Context) {
     suspend fun now(): NowData = NowData.parse(nowRaw())
 
     suspend fun spheres(): JSONObject = withContext(Dispatchers.IO) {
-        request("GET", "/spheres").also { o ->
-            Prefs.plain(context).edit().putString("spheres", o.toString()).apply()
-            loadColors(o)
+        var o = request("GET", "/spheres")
+        cacheSpheres(o)
+        // Цвета, выбранные на телефоне до того, как сервер научился их хранить, —
+        // на сервер, чтобы их видела и веб-версия.
+        if (o.has("hex") && SphereColors.custom.isNotEmpty()) {
+            for ((key, argb) in SphereColors.custom) {
+                o = request("PUT", "/spheres/colors", JSONObject().put("key", key).put("hex", SphereColors.hex(argb)))
+                SphereColors.set(context, key, null)
+            }
+            cacheSpheres(o)
         }
+        o
+    }
+
+    /** Свой цвет сферы — на сервер (общий с вебом); hex = null — как в календаре. */
+    suspend fun setSphereColor(key: String, argb: Long?): JSONObject = withContext(Dispatchers.IO) {
+        request("PUT", "/spheres/colors", JSONObject().put("key", key).put("hex", argb?.let { SphereColors.hex(it) } ?: JSONObject.NULL))
+            .also { cacheSpheres(it) }
+    }
+
+    private fun cacheSpheres(o: JSONObject) {
+        Prefs.plain(context).edit().putString("spheres", o.toString()).apply()
+        loadColors(o)
     }
 
     fun cachedSpheres(): JSONObject? = Prefs.plain(context).also { SphereColors.load(context) }.getString("spheres", null)?.let { s ->
@@ -137,6 +156,7 @@ class Api(private val context: Context) {
     }
 
     private fun loadColors(o: JSONObject) {
+        SphereColors.loadServer(o)
         val c = o.optJSONObject("colors") ?: return
         SphereColors.colorIds = c.keys().asSequence().associateWith { c.getString(it) }
     }

@@ -459,10 +459,19 @@ fun SettingsScreen(onSaved: () -> Unit, onFeedback: () -> Unit) {
         onFeedback = onFeedback,
         colors = colorRows,
         onColor = { key, argb ->
-            SphereColors.set(context, key, argb)
-            colorRows = sphereColorRows(Api(context).cachedSpheres())
-            Usage.log(context, "settings.color", "custom" to (argb != null).toString())
-            RefreshWorker.refreshWidget(context)
+            scope.launch {
+                try {
+                    Api(context).setSphereColor(key, argb)
+                    status = null
+                } catch (e: Exception) {
+                    // Старый сервер без хранения цветов — пока только на телефоне.
+                    if ((e as? ApiException)?.status == 404) SphereColors.set(context, key, argb)
+                    else status = if (Outbox.isOffline(e)) "Нет сети — цвет не сохранён" else "Цвет не сохранён: ${e.message}"
+                }
+                colorRows = sphereColorRows(Api(context).cachedSpheres())
+                Usage.log(context, "settings.color", "custom" to (argb != null).toString())
+                RefreshWorker.refreshWidget(context)
+            }
         },
         onSave = save@{
             val bytes = certBytes
