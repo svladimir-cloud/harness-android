@@ -267,6 +267,8 @@ fun NowScreen(resumeTick: Int, snackbar: SnackbarHostState, labels: List<String>
     }
 
     // Повторяющееся дело: сначала спросить, к чему применить (как в Google Календаре).
+    var openEvent by remember { mutableStateOf<Event?>(null) }
+    val uriHandler = androidx.compose.ui.platform.LocalUriHandler.current
     var scopeAsk by remember { mutableStateOf<Pair<String, (String) -> Unit>?>(null) }
     fun withScope(t: Task, kind: String, ask: Boolean, go: (String) -> Unit) {
         if (t.repeat != null && ask) scopeAsk = kind to go else go("one")
@@ -305,7 +307,8 @@ fun NowScreen(resumeTick: Int, snackbar: SnackbarHostState, labels: List<String>
                     if (s == "all") "Удалены все повторения: ${t.title}" else "Удалено это и следующие: ${t.title}")
             }
         },
-        onOpen = { t, group -> open = t to group; Usage.log(context, "task.open", "group" to group) }
+        onOpen = { t, group -> open = t to group; Usage.log(context, "task.open", "group" to group) },
+        onEvent = { e -> openEvent = e; Usage.log(context, "event.open") }
     )
 
     val groupPrefs = remember { Prefs.plain(context) }
@@ -318,6 +321,17 @@ fun NowScreen(resumeTick: Int, snackbar: SnackbarHostState, labels: List<String>
             Usage.log(context, "group.toggle", "group" to key, "open" to isOpen)
         }
     )
+
+    openEvent?.let { e ->
+        ModalBottomSheet(
+            onDismissRequest = { openEvent = null },
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+        ) {
+            Column(Modifier.padding(start = 20.dp, end = 20.dp, bottom = 20.dp)) {
+                EventSheetContent(e) { u -> uriHandler.openUri(u) }
+            }
+        }
+    }
 
     scopeAsk?.let { (kind, go) -> ScopeDialog(kind) { s -> scopeAsk = null; s?.let(go) } }
 

@@ -51,7 +51,10 @@ data class Task(
 
 data class Group(val key: String, val title: String, val items: List<Task>)
 
-data class Event(val title: String, val start: Long, val end: Long, val allDay: Boolean, val sphere: String?, val sub: String?)
+data class Event(
+    val title: String, val start: Long, val end: Long, val allDay: Boolean, val sphere: String?, val sub: String?,
+    val location: String = "", val description: String = "", val label: String? = null
+)
 
 data class NowData(val today: String, val groups: List<Group>, val events: List<Event>, val doneToday: Int) {
     companion object {
@@ -61,7 +64,8 @@ data class NowData(val today: String, val groups: List<Group>, val events: List<
                 Group(g.getString("key"), g.getString("title"), g.getJSONArray("items").map { Task.from(it) })
             }
             val events = (o.optJSONArray("events") ?: JSONArray()).map { e ->
-                Event(e.optString("title"), e.optLong("start"), e.optLong("end"), e.optBoolean("allDay"), e.optStringOrNull("sphere"), e.optStringOrNull("sub"))
+                Event(e.optString("title"), e.optLong("start"), e.optLong("end"), e.optBoolean("allDay"), e.optStringOrNull("sphere"), e.optStringOrNull("sub"),
+                    e.optString("location"), e.optString("description"), e.optStringOrNull("label"))
             }
             return NowData(o.optString("today"), groups, events, o.optInt("doneToday"))
         }
