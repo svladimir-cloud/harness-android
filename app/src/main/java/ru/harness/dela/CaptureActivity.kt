@@ -48,6 +48,7 @@ class CaptureActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        SphereColors.load(this)
         // До setContent: окно, запущенное за экраном блокировки, иначе не рисуется
         // вовсе — и эффекты Compose (где флаг ставился раньше) не выполняются.
         if (isVoiceIntent(intent)) showOverLockScreen(this)

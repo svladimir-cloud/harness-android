@@ -46,10 +46,19 @@ class ParseTest {
     }
 
     @Test
-    fun sphereColorFallsBackToSphere() {
-        SphereColors.colorIds = mapOf("Преподавание" to "2", "Преподавание (ФМШ)" to "11")
-        assertEquals(0xFFD50000, SphereColors.argb("Преподавание", "ФМШ"))
-        assertEquals(0xFF33B679, SphereColors.argb("Преподавание", "Гимназия"))
-        assertEquals(0xFF9E9E9E, SphereColors.argb("Дом", null))
+    fun sphereColorOrder() {
+        SphereColors.custom = emptyMap()
+        SphereColors.colorIds = mapOf("Работа" to "6", "Дом" to "2")
+        // По умолчанию — как в календаре: Гимназия — «Какао», у подсферы без своего — цвет сферы.
+        assertEquals(0xFF967468, SphereColors.argb("Преподавание", "Гимназия"))
+        assertEquals(SphereColors.argb("Преподавание", null), SphereColors.argb("Преподавание", "неизвестная"))
+        // Цвет по умолчанию важнее colorId сервера; неизвестная сфера — по colorId, иначе серый.
+        assertEquals(0xFFF2B92F, SphereColors.argb("Дом", null))
+        assertEquals(0xFFF4511E, SphereColors.argb("Работа", null))
+        assertEquals(0xFF9E9E9E, SphereColors.argb("Нет такой", null))
+        // Свой цвет из настроек важнее всего.
+        SphereColors.custom = mapOf("Преподавание (Гимназия)" to 0xFF2A9D8F)
+        assertEquals(0xFF2A9D8F, SphereColors.argb("Преподавание", "Гимназия"))
+        SphereColors.custom = emptyMap()
     }
 }
