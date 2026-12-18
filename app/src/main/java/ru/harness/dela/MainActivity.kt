@@ -332,7 +332,9 @@ fun NowScreen(resumeTick: Int, snackbar: SnackbarHostState, labels: List<String>
     val groupPrefs = remember { Prefs.plain(context) }
     if (dayMode) {
         val todayStr = java.time.LocalDate.now().toString()
-        val nowMin = java.time.LocalTime.now().let { it.hour * 60 + it.minute }
+        // Линия «сейчас» сдвигается раз в минуту и на открытом экране.
+        var nowMin by remember { mutableIntStateOf(java.time.LocalTime.now().let { it.hour * 60 + it.minute }) }
+        LaunchedEffect(Unit) { while (true) { kotlinx.coroutines.delay(30_000); nowMin = java.time.LocalTime.now().let { it.hour * 60 + it.minute } } }
         DayContent(
             day = day, today = todayStr,
             tasks = data?.groups?.flatMap { it.items }?.filter { it.due == day }.orEmpty(),

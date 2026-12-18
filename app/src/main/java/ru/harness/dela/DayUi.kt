@@ -76,9 +76,10 @@ private fun layoutLanes(items: List<DayItem>): List<DayItem> {
     fun close() { val n = (cluster.maxOfOrNull { it.lane } ?: 0) + 1; cluster.forEach { it.lanes = n }; out += cluster; cluster = mutableListOf() }
     for (e in items.sortedBy { it.start }) {
         if (cluster.isNotEmpty() && e.start >= end) close()
-        val used = cluster.filter { it.end > e.start }.map { it.lane }.toSet()
+        // Блок рисуется не короче ~25 мин (24 dp) — по этой высоте и считаем пересечения.
+        val used = cluster.filter { maxOf(it.end, it.start + 25) > e.start }.map { it.lane }.toSet()
         var lane = 0; while (lane in used) lane++
-        e.lane = lane; cluster += e; end = maxOf(end, e.end)
+        e.lane = lane; cluster += e; end = maxOf(end, e.end, e.start + 25)
     }
     if (cluster.isNotEmpty()) close()
     return out
@@ -103,7 +104,7 @@ fun DayContent(
 ) {
     val c = MaterialTheme.colorScheme
     val events = cal?.events.orEmpty()
-    val untimed = tasks.filter { it.time == null }
+    val untimed = tasks.filter { hm(it.time) == null }
     val repeats = cal?.repeats.orEmpty()
     val done = cal?.done.orEmpty()
     val items = layoutLanes(
@@ -143,7 +144,7 @@ fun DayContent(
         val hourPx = with(LocalDensity.current) { hour.toPx() }
         val startHour = minOf(8, (items.minOfOrNull { it.start } ?: 480) / 60)
         // Начальная прокрутка — сразу в состоянии: scrollTo до разметки упирается в 0.
-        val scroll = remember(day) { ScrollState(((startHour * hourPx) - 8).toInt().coerceAtLeast(0)) }
+        val scroll = remember(day, cal != null) { ScrollState(((startHour * hourPx) - 8).toInt().coerceAtLeast(0)) }
         Box(
             Modifier.weight(1f).fillMaxWidth().clip(RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)).background(c.surfaceContainerLow).verticalScroll(scroll)
         ) {
