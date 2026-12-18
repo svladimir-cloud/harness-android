@@ -34,8 +34,18 @@ class ParseTest {
         assertNull(s.sub)
         assertEquals("2week", s.repeat)
         assertNull(t.repeat)
+        assertEquals(4, s.series)
+        assertNull(t.series)
         assertEquals(1, d.events.size)
         assertEquals("ФМШ", d.events[0].sub)
+    }
+
+    @Test
+    fun nextInSeriesSkipsDoneTask() {
+        fun task(id: Int, due: String, series: Int?) = Task(id, "Связь", "Дом", null, "Дом", due, null, "", "open", false, 0, "month", series)
+        val d = NowData("2026-12-18", listOf(Group("later", "Позже", listOf(task(2, "2027-02-18", 1), task(1, "2026-12-18", 1), task(3, "2027-01-18", 1), task(4, "2026-12-20", null)))), emptyList(), 0)
+        assertEquals(3, nextInSeries(d, 1, exceptId = 1)?.id)
+        assertNull(nextInSeries(d, 9, exceptId = 1))
     }
 
     @Test
