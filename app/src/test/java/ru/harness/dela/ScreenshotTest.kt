@@ -210,6 +210,10 @@ class ScreenshotTest {
     @Test fun capture_typed() = shot("07-capture") { capture(CaptureController("купить батарейки и лампочку в коридор"), chat().take(2)) }
     @Test fun capture_idea() = shot("07a-capture-idea") { capture(CaptureController("кружок по 3D-печати", idea = true)) }
     @Test fun capture_question() = shot("07b-capture-question") { capture(CaptureController().apply { question = "Во сколько встреча?" }, chat().drop(2).take(1)) }
+    // Вопрос о расписании — ответ текстом, без карточки дела.
+    @Test fun capture_answer() = shot("07f-capture-answer") {
+        capture(CaptureController(), listOf(ChatEntry("5", at(15, 47), "Посмотри по расписанию, когда сегодня последняя пара по сетям", "done", kind = "answer", note = "Последняя пара сегодня — «Безопасность сетей», 15:20–16:50.")))
+    }
     @Test fun capture_listening() = shot("07c-capture-listening") { capture(CaptureController("Купить батарейки и").apply { listening = true }) }
     @Test fun capture_voice_unavailable() = shot("07d-capture-voice-unavailable") { capture(CaptureController().apply { error = "Распознавание речи на телефоне недоступно — наберите текст" }) }
 

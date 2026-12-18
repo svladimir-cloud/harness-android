@@ -215,6 +215,8 @@ class Api(private val context: Context) {
             // Заметка дописана к делу (сервер, шаг 16 в harness-app).
             "edit" -> o.getJSONObject("task").let { t -> "✎ Изменено: ${t.optString("title")} · ${t.optString("label")}" + (t.optStringOrNull("due")?.let { " · до $it" } ?: "") }
             "note" -> o.getJSONObject("task").let { t -> "📝 Заметка к «${t.optString("title")}»: ${t.optString("notes").lines().lastOrNull { it.isNotBlank() }.orEmpty()}" }
+            // Ответ на вопрос о расписании или делах — ничего не записано (сервер, шаг 21 в harness-app).
+            "answer" -> o.optString("text")
             else -> ""
         }
         CaptureResult(
