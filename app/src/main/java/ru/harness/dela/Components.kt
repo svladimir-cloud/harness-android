@@ -178,14 +178,14 @@ private fun SwipeBackground(direction: SwipeToDismissBoxValue, shape: Shape) {
 fun TaskCard(
     t: Task, group: String, shape: Shape,
     onOpen: () -> Unit, onDone: () -> Unit, onLater: () -> Unit,
-    container: Color = cardColor(), showSphere: Boolean = true, peek: Dp = 0.dp
+    container: Color = cardColor(), showSphere: Boolean = true, peek: Dp = 0.dp, repeat: Boolean = false
 ) {
     val body: @Composable () -> Unit = {
         Surface(onClick = onOpen, shape = shape, color = container, modifier = Modifier.fillMaxWidth()) {
             Row(Modifier.heightIn(min = 64.dp).padding(start = 4.dp, end = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                 DoneCircle(SphereColors.of(t.sphere, t.sub), onDone)
                 Column(Modifier.weight(1f).padding(vertical = 12.dp, horizontal = 4.dp)) {
-                    Text(t.title, style = MaterialTheme.typography.bodyLarge, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                    Text(if (repeat) "↻ ${t.title}" else t.title, style = MaterialTheme.typography.bodyLarge, maxLines = 3, overflow = TextOverflow.Ellipsis)
                     val meta = taskMeta(t, group, showSphere)
                     if (meta.isNotEmpty()) Text(
                         meta, style = MaterialTheme.typography.bodyMedium,

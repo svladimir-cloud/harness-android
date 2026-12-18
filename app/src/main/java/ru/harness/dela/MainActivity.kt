@@ -301,7 +301,39 @@ fun NowScreen(resumeTick: Int, snackbar: SnackbarHostState, labels: List<String>
                     onDone = { open = null; actions.onDone(t) },
                     onMove = { to, due -> open = null; actions.onMove(t, group, to, due) },
                     onSphere = { l -> open = null; actions.onSphere(t, l) },
-                    onDelete = { open = null; actions.onDelete(t) }
+                    onDelete = { open = null; actions.onDelete(t) },
+                    repeat = data?.let { d -> t.id in repeatsOf(d.groups.flatMap { it.items }).second } ?: false,
+                    onDateTime = { due, time ->
+                        open = null
+                        val undo = JSONObject().put("due", t.due ?: JSONObject.NULL).put("time", t.time ?: JSONObject.NULL)
+                        act("task.move", t, JSONObject().put("due", due ?: JSONObject.NULL).put("time", time ?: JSONObject.NULL), undo,
+                            "Перенесено: ${due?.let { ruDate(it) } ?: "без срока"}${time?.let { ", $it" } ?: ""}")
+                    },
+                    onText = { title, notes ->
+                        open = null
+                        val body = JSONObject(); val undo = JSONObject()
+                        title?.let { body.put("title", it); undo.put("title", t.title) }
+                        notes?.let { body.put("notes", it); undo.put("notes", t.notes) }
+                        if (body.length() > 0) act("task.text", t, body, undo, if (title != null) "Текст сохранён" else "Заметка сохранена")
+                    },
+                    onToIdea = {
+                        open = null
+                        scope.launch {
+                            try {
+                                val idea = api.createIdea(t.title, t.sphere)
+                                api.setStatus(t.id, "deleted")
+                                Usage.log(context, "task.to_idea")
+                                reload(); RefreshWorker.refreshNow(context)
+                                val r = snackbar.showSnackbar("Теперь это идея", actionLabel = "Отменить", duration = SnackbarDuration.Short)
+                                if (r == SnackbarResult.ActionPerformed) {
+                                    api.setStatus(t.id, "open"); api.patchIdea(idea.id, JSONObject().put("status", "deleted"))
+                                    reload(); RefreshWorker.refreshNow(context)
+                                }
+                            } catch (e: Exception) {
+                                snackbar.showSnackbar(if (Outbox.isOffline(e)) "Нет сети — попробуйте позже" else (e.message ?: "Не получилось"))
+                            }
+                        }
+                    }
                 )
             }
         }
@@ -339,8 +371,58 @@ fun IdeasScreen(resumeTick: Int, snackbar: SnackbarHostState, onFeedback: () -> 
         }
     }
     LaunchedEffect(resumeTick) { reload() }
+    var openIdea by remember { mutableStateOf<Idea?>(null) }
+    val labels = remember { sphereLabels(api) }
+
+    // Правка идеи из листа: тот же запрос, что у карточки в «Записи».
+    fun ideaAct(name: String, idea: Idea, body: JSONObject, message: String, undo: JSONObject? = null) {
+        openIdea = null
+        scope.launch {
+            try {
+                api.patchIdea(idea.id, body)
+                Usage.log(context, name)
+                reload()
+                val r = snackbar.showSnackbar(message, actionLabel = if (undo != null) "Отменить" else null, duration = SnackbarDuration.Short)
+                if (r == SnackbarResult.ActionPerformed && undo != null) { api.patchIdea(idea.id, undo); reload() }
+            } catch (e: Exception) {
+                snackbar.showSnackbar(e.message ?: "Не получилось")
+            }
+        }
+    }
+
+    openIdea?.let { idea ->
+        ModalBottomSheet(
+            onDismissRequest = { openIdea = null },
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+        ) {
+            Column(Modifier.padding(start = 20.dp, end = 20.dp, bottom = 20.dp)) {
+                IdeaSheetContent(
+                    idea, Prefs.recentSpheres(context), labels,
+                    onText = { v -> ideaAct("idea.text", idea, JSONObject().put("text", v), "Текст сохранён", JSONObject().put("text", idea.text)) },
+                    onSphere = { l -> Prefs.rememberSphere(context, l); ideaAct("idea.sphere", idea, JSONObject().put("sphere", l), "Сфера: $l") },
+                    onArchive = { ideaAct("idea.archive", idea, JSONObject().put("status", "archived"), "В архиве: ${idea.text}", JSONObject().put("status", "open")) },
+                    onToTask = {
+                        openIdea = null
+                        scope.launch {
+                            try {
+                                api.createTask(idea.text, idea.sphere)
+                                api.patchIdea(idea.id, JSONObject().put("status", "deleted"))
+                                Usage.log(context, "idea.to_task")
+                                reload(); RefreshWorker.refreshNow(context)
+                                snackbar.showSnackbar("Теперь это дело — срок поставьте в «Сейчас»")
+                            } catch (e: Exception) {
+                                snackbar.showSnackbar(e.message ?: "Не получилось")
+                            }
+                        }
+                    }
+                )
+            }
+        }
+    }
 
     IdeasContent(
+        onOpen = { openIdea = it; Usage.log(context, "idea.open") },
         list = list,
         query = query,
         onQuery = { query = it },
@@ -365,7 +447,7 @@ fun IdeasScreen(resumeTick: Int, snackbar: SnackbarHostState, onFeedback: () -> 
 @Composable
 fun IdeasContent(
     list: List<Idea>, query: String, onQuery: (String) -> Unit, error: String?, onArchive: (Idea) -> Unit,
-    onFeedback: (() -> Unit)? = null, initialSphere: String? = null
+    onFeedback: (() -> Unit)? = null, initialSphere: String? = null, onOpen: (Idea) -> Unit = {}
 ) {
     var selected by remember { mutableStateOf(initialSphere) }
     val searched = if (query.isBlank()) list else list.filter { it.text.contains(query, ignoreCase = true) || it.label.contains(query, ignoreCase = true) }
@@ -411,7 +493,7 @@ fun IdeasContent(
         for ((sphere, ideas) in shown.groupBy { it.sphere }) {
             item(key = "s-$sphere") { SectionTitle(sphere, ideas.size) }
             itemsIndexed(ideas, key = { _, it -> "i-${it.id}" }) { i, idea ->
-                Surface(shape = segmentShape(i, ideas.size), color = cardColor(), modifier = Modifier.fillMaxWidth()) {
+                Surface(onClick = { onOpen(idea) }, shape = segmentShape(i, ideas.size), color = cardColor(), modifier = Modifier.fillMaxWidth()) {
                     Row(Modifier.heightIn(min = 64.dp).padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                         SphereDot(idea.sphere, size = 10.dp)
                         Spacer(Modifier.width(14.dp))

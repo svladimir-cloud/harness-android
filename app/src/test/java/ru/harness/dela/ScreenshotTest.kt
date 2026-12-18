@@ -173,6 +173,19 @@ class ScreenshotTest {
         val t = busyDay().groups[2].items[0]
         overScrim({ now() }) { BottomSheetSurface { TaskSheetContent(t, "today", recent, labels, {}, { _, _ -> }, {}, {}) } }
     }
+    @Test fun task_sheet_edit() = shot("02b-task-sheet-edit") {
+        val t = busyDay().groups[1].items[0]
+        overScrim({ now() }) { BottomSheetSurface { TaskSheetContent(t, "overdue", recent, labels, {}, { _, _ -> }, {}, {}, repeat = true, initialTitle = "Проверить контрольные 10 и 11 класса") } }
+    }
+    // Повтор: одно и то же дело на несколько месяцев — видно просроченное и ближайшее, со значком.
+    @Test fun now_repeats() = shot("01f-now-repeats") {
+        val base = busyDay()
+        val tax = (listOf(-20, 10, 40, 70)).mapIndexed { i, n -> task(30 + i, "Налог: чек за месяц", "Работа", d(n.toLong())) }
+        now(base.copy(groups = base.groups + Group("later2", "Позже", tax)), sphere = "Работа", groups = setOf("overdue"))
+    }
+    @Test fun idea_sheet() = shot("05d-idea-sheet") {
+        overScrim({ frame(2) { IdeasContent(ideas, "", {}, null, {}, {}) } }) { BottomSheetSurface { IdeaSheetContent(ideas[0], recent, labels, {}, {}, {}, {}) } }
+    }
     @Test fun now_empty() = shot("03-now-empty") { now(emptyDay()) }
     @Test fun now_offline_pending() = shot("04-now-offline-pending") {
         now(error = "Нет сети — показан сохранённый список, записи отправлю позже", pending = listOf("позвонить в сервис насчёт стиралки", "идея: опрос учеников про формат кружка"))

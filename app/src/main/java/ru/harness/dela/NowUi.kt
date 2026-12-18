@@ -44,6 +44,22 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import java.time.LocalDate
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerDialog
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedIconButton
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
+import androidx.compose.material3.TimePicker
+import androidx.compose.material3.rememberDatePickerState
+import androidx.compose.material3.rememberTimePickerState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.graphics.Color
+import java.time.Instant
+import java.time.ZoneOffset
 
 // Экран «Сейчас» (как в вебе): сверху плитки «Сегодня» и «Просроченное», ниже — все дела
 // плитками по сферам; нажатие на плитку раскрывает её дела. Данные и действия
@@ -103,7 +119,8 @@ fun NowContent(
 
             // Сверху — две плитки-списка, как в вебе: «Сегодня» (раскрыта сама) и «Просроченное».
             // Каждая раскрывается отдельно; пустые не показываются.
-            val all = data.groups.flatMap { g -> g.items.map { g.key to it } }
+            val (hidden, repeated) = repeatsOf(data.groups.flatMap { it.items })
+            val all = data.groups.flatMap { g -> g.items.filter { it.id !in hidden }.map { g.key to it } }
             val todayStr = data.today
             val lists = listOf(
                 Triple("today", "Сегодня", all.filter { it.second.due == todayStr }.sortedBy { it.second.time ?: "99" }),
@@ -124,7 +141,7 @@ fun NowContent(
                 }
                 for ((key, name, list) in lists) if (key in opened) {
                     item(key = "h-$key") { SectionTitle(name, list.size) }
-                    itemsIndexed(list, key = { _, p -> "$key-${p.second.id}" }) { i, (g, t) -> NowCard(actions, g, t, i, list.size, peekId, peek) }
+                    itemsIndexed(list, key = { _, p -> "$key-${p.second.id}" }) { i, (g, t) -> NowCard(actions, g, t, i, list.size, peekId, peek, repeat = t.id in repeated) }
                 }
             }
 
@@ -144,7 +161,7 @@ fun NowContent(
                     val list = bySphere[s].orEmpty()
                     if (list.isNotEmpty()) {
                         item(key = "h-sel") { SectionTitle(s, list.size) }
-                        itemsIndexed(list, key = { _, p -> "s-${p.second.id}" }) { i, (key, t) -> NowCard(actions, key, t, i, list.size, peekId, peek, showSphere = false, tint = true) }
+                        itemsIndexed(list, key = { _, p -> "s-${p.second.id}" }) { i, (key, t) -> NowCard(actions, key, t, i, list.size, peekId, peek, showSphere = false, tint = true, repeat = t.id in repeated) }
                     }
                 }
             }
@@ -155,14 +172,14 @@ fun NowContent(
 @Composable
 private fun NowCard(
     actions: NowActions, key: String, t: Task, i: Int, n: Int, peekId: Int?, peek: Dp,
-    outer: Dp = 16.dp, showSphere: Boolean = true, tint: Boolean = false
+    outer: Dp = 16.dp, showSphere: Boolean = true, tint: Boolean = false, repeat: Boolean = false
 ) {
     TaskCard(
         t, key, segmentShape(i, n, outer = outer),
         onOpen = { actions.onOpen(t, key) }, onDone = { actions.onDone(t) },
         onLater = { actions.onMove(t, key, "tomorrow", tomorrow()) },
         container = if (tint) sphereTint(t.sphere, null, 0.10f) else cardColor(),
-        showSphere = showSphere, peek = if (t.id == peekId) peek else 0.dp
+        showSphere = showSphere, peek = if (t.id == peekId) peek else 0.dp, repeat = repeat
     )
 }
 
@@ -188,36 +205,71 @@ private fun LazyListScope.pendingItems(pending: List<String>) {
     }
 }
 
-// Все действия с делом — листом снизу (нажатие на карточку).
+// Лист дела — как карточка дела в вебе (вариант А, выбор владельца 2026-12-18): текст и
+// заметка правятся прямо в листе, срок и время — строками (календарь, часы) и быстрыми
+// кнопками, сфера, «В идеи», удалить, «Сделано».
 @Composable
 fun TaskSheetContent(
     t: Task, group: String, recent: List<String>, all: List<String>,
-    onDone: () -> Unit, onMove: (String, String?) -> Unit, onSphere: (String) -> Unit, onDelete: () -> Unit
+    onDone: () -> Unit, onMove: (String, String?) -> Unit, onSphere: (String) -> Unit, onDelete: () -> Unit,
+    repeat: Boolean = false,
+    onDateTime: (String?, String?) -> Unit = { _, _ -> },
+    onText: (String?, String?) -> Unit = { _, _ -> },
+    onToIdea: () -> Unit = {},
+    initialTitle: String? = null
 ) {
     val c = MaterialTheme.colorScheme
     val today = LocalDate.now()
+    var title by remember(t.id, t.title) { mutableStateOf(initialTitle ?: t.title) }
+    var notes by remember(t.id, t.notes) { mutableStateOf(t.notes) }
+    var picker by remember { mutableStateOf<String?>(null) }
+    val changed = title.trim() != t.title || notes.trim() != t.notes.trim()
     Column {
         Row(verticalAlignment = Alignment.CenterVertically) {
             SphereDot(t.sphere, t.sub, 12.dp)
             Spacer(Modifier.width(8.dp))
-            Text(listOfNotNull(t.label, t.due?.let { ruDate(it) }, t.time).joinToString(" · "), style = MaterialTheme.typography.labelLarge, color = c.onSurfaceVariant)
+            Text(listOfNotNull(t.label, if (repeat) "↻ повторяется" else null, if (isOverdue(t)) "просрочено" else null).joinToString(" · "),
+                style = MaterialTheme.typography.labelLarge, color = if (isOverdue(t)) c.error else c.onSurfaceVariant)
         }
-        Spacer(Modifier.height(8.dp))
-        Text(t.title, style = MaterialTheme.typography.headlineSmallEmphasized)
-        if (t.notes.isNotBlank()) Text(t.notes, style = MaterialTheme.typography.bodyMedium, color = c.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp))
-        if (t.attachments > 0) Text("Вложений: ${t.attachments}", style = MaterialTheme.typography.bodyMedium, color = c.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp))
+        Spacer(Modifier.height(4.dp))
+        TextField(
+            value = title, onValueChange = { title = it.replace("\n", " ") },
+            textStyle = MaterialTheme.typography.headlineSmall, modifier = Modifier.fillMaxWidth(),
+            colors = TextFieldDefaults.colors(
+                focusedContainerColor = Color.Transparent, unfocusedContainerColor = Color.Transparent,
+                unfocusedIndicatorColor = Color.Transparent
+            )
+        )
+        TextField(
+            value = notes, onValueChange = { notes = it }, placeholder = { Text("Заметка") },
+            modifier = Modifier.fillMaxWidth().padding(top = 4.dp), minLines = 2,
+            shape = RoundedCornerShape(16.dp),
+            colors = TextFieldDefaults.colors(
+                focusedContainerColor = cardColor(), unfocusedContainerColor = cardColor(),
+                focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent
+            )
+        )
+        if (t.attachments > 0) Text("Вложений: ${t.attachments} (видны в Telegram)", style = MaterialTheme.typography.bodyMedium, color = c.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp))
+        if (changed) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+            TextButton(onClick = { title = t.title; notes = t.notes }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Отмена") }
+            TextButton(
+                onClick = { onText(title.trim().takeIf { it.isNotEmpty() && it != t.title }, notes.trim().takeIf { it != t.notes.trim() }) },
+                enabled = title.isNotBlank(), modifier = Modifier.heightIn(min = 48.dp)
+            ) { Text("Сохранить") }
+        }
 
-        SectionTitle("Когда")
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Spacer(Modifier.height(12.dp))
+        PropRow("Срок", t.due?.let { ruDate(it) } ?: "без срока", 0, 2, onClick = { picker = "date" }, onClear = t.due?.let { { onMove("none", null) } })
+        Spacer(Modifier.height(2.dp))
+        PropRow("Время", t.time ?: "без времени", 1, 2, onClick = { picker = "time" }, onClear = t.time?.let { { onDateTime(t.due, null) } })
+        FlowRow(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             val options = listOf(
                 Triple("Сегодня", "today", today.toString()),
                 Triple("Завтра", "tomorrow", today.plusDays(1).toString()),
-                Triple("Через неделю", "week", today.plusDays(7).toString()),
-                Triple("Без срока", "none", null)
+                Triple("Через неделю", "week", today.plusDays(7).toString())
             )
             for ((label, to, due) in options) {
-                val current = due == t.due
-                FilledTonalButton(onClick = { onMove(to, due) }, enabled = !current, modifier = Modifier.heightIn(min = 48.dp)) { Text(label) }
+                FilledTonalButton(onClick = { onMove(to, due) }, enabled = due != t.due, modifier = Modifier.heightIn(min = 48.dp)) { Text(label) }
             }
         }
 
@@ -227,13 +279,109 @@ fun TaskSheetContent(
 
         Spacer(Modifier.height(24.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
-            OutlinedButton(onClick = onDelete, colors = ButtonDefaults.outlinedButtonColors(contentColor = c.error), modifier = Modifier.heightIn(min = 48.dp)) {
-                Icon(Icons.Filled.Delete, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text("Удалить")
-            }
+            OutlinedButton(onClick = onToIdea, modifier = Modifier.heightIn(min = 48.dp)) { Text("💡 В идеи") }
+            Spacer(Modifier.width(8.dp))
+            OutlinedIconButton(onClick = onDelete, modifier = Modifier.size(48.dp)) { Icon(Icons.Filled.Delete, "Удалить", tint = c.error) }
             Spacer(Modifier.weight(1f))
             Button(onClick = onDone, modifier = Modifier.heightIn(min = 56.dp)) {
                 Icon(Icons.Filled.Check, null, Modifier.size(20.dp)); Spacer(Modifier.width(8.dp)); Text("Сделано", style = MaterialTheme.typography.titleMedium)
             }
         }
     }
+
+    when (picker) {
+        "date" -> {
+            val state = rememberDatePickerState(initialSelectedDateMillis = LocalDate.parse(t.due ?: today.toString()).atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli())
+            DatePickerDialog(
+                onDismissRequest = { picker = null },
+                confirmButton = {
+                    TextButton(onClick = {
+                        picker = null
+                        state.selectedDateMillis?.let { ms -> onDateTime(Instant.ofEpochMilli(ms).atZone(ZoneOffset.UTC).toLocalDate().toString(), t.time) }
+                    }) { Text("Поставить") }
+                },
+                dismissButton = { TextButton(onClick = { picker = null }) { Text("Отмена") } }
+            ) { DatePicker(state) }
+        }
+        "time" -> {
+            val (h, m) = (t.time ?: "09:00").split(":").map { it.toInt() }
+            val state = rememberTimePickerState(initialHour = h, initialMinute = m, is24Hour = true)
+            AlertDialog(
+                onDismissRequest = { picker = null },
+                confirmButton = {
+                    TextButton(onClick = {
+                        picker = null
+                        onDateTime(t.due ?: today.toString(), "%02d:%02d".format(state.hour, state.minute))
+                    }) { Text("Поставить") }
+                },
+                dismissButton = { TextButton(onClick = { picker = null }) { Text("Отмена") } },
+                text = { TimePicker(state) }
+            )
+        }
+    }
+}
+
+// Строка свойства в листе дела: подпись, значение (нажать — изменить) и ✕ — убрать.
+@Composable
+private fun PropRow(label: String, value: String, i: Int, n: Int, onClick: () -> Unit, onClear: (() -> Unit)?) {
+    Surface(onClick = onClick, shape = segmentShape(i, n), color = cardColor(), modifier = Modifier.fillMaxWidth()) {
+        Row(Modifier.heightIn(min = 56.dp).padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.width(80.dp))
+            Text(value, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+            if (onClear != null) IconButton(onClick = onClear, modifier = Modifier.size(48.dp)) { Icon(Icons.Filled.Close, "Убрать", Modifier.size(20.dp)) }
+        }
+    }
+}
+
+// Лист идеи (как карточка идеи в вебе): текст правится, сфера, «В архив», «В дела».
+@Composable
+fun IdeaSheetContent(
+    idea: Idea, recent: List<String>, all: List<String>,
+    onText: (String) -> Unit, onSphere: (String) -> Unit, onArchive: () -> Unit, onToTask: () -> Unit
+) {
+    val c = MaterialTheme.colorScheme
+    var text by remember(idea.id, idea.text) { mutableStateOf(idea.text) }
+    Column {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            SphereDot(idea.sphere, size = 12.dp)
+            Spacer(Modifier.width(8.dp))
+            Text(listOf("💡 Идея", idea.label).joinToString(" · "), style = MaterialTheme.typography.labelLarge, color = c.onSurfaceVariant)
+        }
+        Spacer(Modifier.height(4.dp))
+        TextField(
+            value = text, onValueChange = { text = it }, textStyle = MaterialTheme.typography.headlineSmall, modifier = Modifier.fillMaxWidth(),
+            colors = TextFieldDefaults.colors(focusedContainerColor = Color.Transparent, unfocusedContainerColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent)
+        )
+        if (text.trim() != idea.text) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+            TextButton(onClick = { text = idea.text }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Отмена") }
+            TextButton(onClick = { onText(text.trim()) }, enabled = text.isNotBlank(), modifier = Modifier.heightIn(min = 48.dp)) { Text("Сохранить") }
+        }
+        SectionTitle("Сфера")
+        val selected = if (idea.label in all) idea.label else idea.sphere
+        SpherePicker(selected, recent, all, allowAuto = false) { it?.let { l -> if (l != selected) onSphere(l) } }
+        Spacer(Modifier.height(24.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            OutlinedButton(onClick = onArchive, modifier = Modifier.heightIn(min = 48.dp)) { Text("В архив") }
+            Spacer(Modifier.weight(1f))
+            Button(onClick = onToTask, modifier = Modifier.heightIn(min = 56.dp)) {
+                Icon(Icons.Filled.Check, null, Modifier.size(20.dp)); Spacer(Modifier.width(8.dp)); Text("В дела", style = MaterialTheme.typography.titleMedium)
+            }
+        }
+    }
+}
+
+// Повторы — открытые дела с одним и тем же текстом (как в вебе): в списках только просроченные
+// и ближайшее следующее, со значком ↻; остальные — на своих датах, когда до них дойдёт.
+fun repKey(t: Task): String = t.title.lowercase().replace(Regex("[\\s.,;:!?«»\"'()-]+"), " ").trim()
+fun repeatsOf(tasks: List<Task>): Pair<Set<Int>, Set<Int>> {
+    val groups = tasks.groupBy(::repKey).values.filter { it.size > 1 }
+    val hide = mutableSetOf<Int>()
+    for (g in groups) {
+        var next = false
+        for (t in g.sortedWith(compareBy({ it.due ?: "9" }, { it.time ?: "99" }))) {
+            if (isOverdue(t)) continue
+            if (next) hide += t.id else next = true
+        }
+    }
+    return hide to groups.flatten().map { it.id }.toSet()
 }
