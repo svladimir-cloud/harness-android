@@ -133,6 +133,19 @@ class ScreenshotTest {
         BottomSheetSurface { ChatContent(entries, ctl, recent, labels, onSend = {}, onAction = { _, _ -> }, onMic = {}, maxListHeight = 380.dp, readOnly = locked) }
     }
 
+    // Сферы — вымышленный список в формате ответа /spheres.
+    private val sphereJson = org.json.JSONObject(
+        """{"spheres":["Учёба","ε","Преподавание","Личное","Дом"],"subspheres":{"Преподавание":["Гимназия","ФМШ","кружки ФМШ"]}}"""
+    )
+
+    @Composable
+    private fun colorSettings() = frame(3) {
+        SettingsContent(
+            "https://203.0.113.10", {}, "0123456789abcdef0123456789abcdef", {}, {}, "phone", false, "", {}, {}, null, "0.1.7", {}, {},
+            colors = sphereColorRows(sphereJson), colorOpen = "Преподавание (Гимназия)"
+        )
+    }
+
     @Composable
     private fun settings(cert: Boolean) = frame(3) {
         if (cert) SettingsContent("https://203.0.113.10", {}, "0123456789abcdef0123456789abcdef", {}, {}, null, true, "", {}, {}, "Файл выбран — введите пароль и нажмите «Сохранить»", "0.1.7", {}, {})
@@ -174,6 +187,8 @@ class ScreenshotTest {
     // --- Настройки
     @Test fun settings_first_run() = shot("08-settings-empty") { settings(false) }
     @Test fun settings_cert_picked() = shot("09-settings-cert") { settings(true) }
+    @Test fun settings_colors() = shot("09b-settings-colors") { colorSettings() }
+    @Test fun settings_colors_dark() = shot("09c-settings-colors-dark", dark = true) { colorSettings() }
 
     // --- Тёмная тема и цвет из обоев
     @Test fun now_dark() = shot("10-now-dark", dark = true) { now(sphere = "Учёба") }

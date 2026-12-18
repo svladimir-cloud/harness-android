@@ -75,6 +75,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        SphereColors.load(this)
         setContent {
             DelaTheme {
                 AppRoot(resumes.intValue)
@@ -428,6 +429,7 @@ fun SettingsScreen(onSaved: () -> Unit, onFeedback: () -> Unit) {
     var certBytes by remember { mutableStateOf<ByteArray?>(null) }
     var certName by remember { mutableStateOf(Tls.subject(context)) }
     var status by remember { mutableStateOf<String?>(null) }
+    var colorRows by remember { mutableStateOf(sphereColorRows(Api(context).cachedSpheres())) }
     // Токен — из текстового файла (dela-token.txt с сервера): 64 знака руками не набрать.
     val pickToken = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
@@ -455,6 +457,13 @@ fun SettingsScreen(onSaved: () -> Unit, onFeedback: () -> Unit) {
         status = status,
         version = BuildInfo.version(context),
         onFeedback = onFeedback,
+        colors = colorRows,
+        onColor = { key, argb ->
+            SphereColors.set(context, key, argb)
+            colorRows = sphereColorRows(Api(context).cachedSpheres())
+            Usage.log(context, "settings.color", "custom" to (argb != null).toString())
+            RefreshWorker.refreshWidget(context)
+        },
         onSave = save@{
             val bytes = certBytes
             if (bytes != null) {
@@ -507,11 +516,20 @@ fun SettingsContent(
     status: String?,
     version: String,
     onSave: () -> Unit,
-    onFeedback: (() -> Unit)? = null
+    onFeedback: (() -> Unit)? = null,
+    colors: List<SphereColorRow> = emptyList(),
+    onColor: (String, Long?) -> Unit = { _, _ -> },
+    colorOpen: String? = null
 ) {
     val c = MaterialTheme.colorScheme
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        item { ScreenHeader("Настройки", "Подключение к серверу", onFeedback) }
+        item { ScreenHeader("Настройки", if (colors.isEmpty()) "Подключение к серверу" else "Цвета и подключение", onFeedback) }
+        if (colors.isNotEmpty()) item {
+            SettingsGroup("Цвета сфер") {
+                Text("Нажмите на сферу и выберите цвет — он сразу появится в делах, плитках и виджете.", style = MaterialTheme.typography.bodyMedium, color = c.onSurfaceVariant)
+                SphereColorsList(colors, onColor, colorOpen)
+            }
+        }
         item {
             SettingsGroup("Сервер") {
                 OutlinedTextField(value = url, onValueChange = onUrl, label = { Text("Адрес: https://IP-сервера") }, singleLine = true, shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth())

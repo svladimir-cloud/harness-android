@@ -132,7 +132,7 @@ class Api(private val context: Context) {
         }
     }
 
-    fun cachedSpheres(): JSONObject? = Prefs.plain(context).getString("spheres", null)?.let { s ->
+    fun cachedSpheres(): JSONObject? = Prefs.plain(context).also { SphereColors.load(context) }.getString("spheres", null)?.let { s ->
         runCatching { JSONObject(s) }.getOrNull()?.also { loadColors(it) }
     }
 
