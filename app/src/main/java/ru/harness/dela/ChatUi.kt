@@ -415,8 +415,8 @@ fun costLabel(tokens: Long?, rub: Double?): String? {
     val t = String.format(java.util.Locale.ROOT, "%,d", tokens).replace(',', ' ')
     val m = when {
         rub == null -> null
-        rub < 1 -> String.format(java.util.Locale.ROOT, "%.2f коп.", rub * 100).replace('.', ',')
-        else -> String.format(java.util.Locale.ROOT, "%.2f ₽", rub).replace('.', ',')
+        rub < 1 -> String.format(java.util.Locale.ROOT, "%.2f", rub * 100).replace('.', ',') + " коп."
+        else -> String.format(java.util.Locale.ROOT, "%.2f", rub).replace('.', ',') + " ₽"
     }
     return listOfNotNull("$t ток.", m).joinToString(" · ")
 }
