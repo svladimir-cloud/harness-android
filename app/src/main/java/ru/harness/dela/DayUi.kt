@@ -19,7 +19,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -32,7 +32,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -140,10 +140,10 @@ fun DayContent(
             }
         }
         Spacer(Modifier.height(12.dp))
-        val scroll = rememberScrollState()
         val hourPx = with(LocalDensity.current) { hour.toPx() }
         val startHour = minOf(8, (items.minOfOrNull { it.start } ?: 480) / 60)
-        LaunchedEffect(day) { scroll.scrollTo(((startHour * hourPx) - 8).toInt().coerceAtLeast(0)) }
+        // Начальная прокрутка — сразу в состоянии: scrollTo до разметки упирается в 0.
+        val scroll = remember(day) { ScrollState(((startHour * hourPx) - 8).toInt().coerceAtLeast(0)) }
         Box(
             Modifier.weight(1f).fillMaxWidth().clip(RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)).background(c.surfaceContainerLow).verticalScroll(scroll)
         ) {
