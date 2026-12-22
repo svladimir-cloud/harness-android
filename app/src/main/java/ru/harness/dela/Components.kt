@@ -7,6 +7,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -264,11 +265,11 @@ fun ScreenHeader(title: String, overline: String, onFeedback: (() -> Unit)?, bel
 
 // Сводка дня под заголовком: сделано и события календаря — плашками.
 @Composable
-fun DaySummary(data: NowData, onEvent: (Event) -> Unit = {}) {
+fun DaySummary(data: NowData, onEvent: (Event) -> Unit = {}, onDone: (() -> Unit)? = null) {
     val c = MaterialTheme.colorScheme
     Spacer(Modifier.height(12.dp))
     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Pill("Сделано: ${data.doneToday}", c.secondaryContainer, c.onSecondaryContainer, leading = { Icon(Icons.Filled.Check, null, Modifier.size(18.dp), tint = c.onSecondaryContainer) })
+        Pill("Сделано: ${data.doneToday}", c.secondaryContainer, c.onSecondaryContainer, leading = { Icon(Icons.Filled.Check, null, Modifier.size(18.dp), tint = c.onSecondaryContainer) }, onClick = onDone)
         for (e in data.events) {
             val dot: (@Composable () -> Unit)? = e.sphere?.let { s -> @Composable { SphereDot(s, e.sub) } }
             Pill(eventLine(e), c.surfaceContainerHigh, c.onSurface, leading = dot, onClick = { onEvent(e) })
@@ -301,17 +302,17 @@ fun EmptyState(icon: ImageVector, title: String, text: String) {
 // Плитка сферы: название, число, строка-подсказка. Выбранная — круглее и тоном.
 @Composable
 // accent — плитка не сферы, а списка («Сегодня», «Просроченное»): свой цвет точки и тона.
-fun SphereTile(sphere: String, count: Int, next: String, selected: Boolean, modifier: Modifier, accent: Color? = null, onClick: () -> Unit) {
+fun SphereTile(sphere: String, count: Int, next: String, selected: Boolean, modifier: Modifier, accent: Color? = null, onLongClick: (() -> Unit)? = null, onClick: () -> Unit) {
     val c = MaterialTheme.colorScheme
+    val shape = RoundedCornerShape(if (selected) 32.dp else 20.dp)
     Surface(
-        onClick = onClick,
-        shape = RoundedCornerShape(if (selected) 32.dp else 20.dp),
+        shape = shape,
         color = when {
             accent != null -> lerp(c.surfaceContainerLow, accent, if (selected) 0.30f else 0.14f)
             selected -> c.secondaryContainer
             else -> sphereTint(sphere, null, 0.14f)
         },
-        modifier = modifier.heightIn(min = 120.dp)
+        modifier = modifier.heightIn(min = 120.dp).clip(shape).combinedClickable(onLongClick = onLongClick, onClick = onClick)
     ) {
         Column(Modifier.padding(horizontal = 16.dp, vertical = 20.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {

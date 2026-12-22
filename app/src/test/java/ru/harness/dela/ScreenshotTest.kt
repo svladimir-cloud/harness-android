@@ -383,4 +383,20 @@ class ScreenshotTest {
     @Test fun widget_now_empty() = widgetShot("16b-widget-now-empty", 320, 180) { DelaGlanceTheme(dynamic = false) { NowWidgetContent(emptyDay(), true, 0) } }
     @Test fun widget_now_dark() = widgetShot("16c-widget-now-dark", 320, 260, night = true) { DelaGlanceTheme(dynamic = false) { NowWidgetContent(busyDay(), true, 0, lazy = false) } }
     @Test fun widget_quick() = widgetShot("17-widget-quick", 360, 64) { DelaGlanceTheme(dynamic = false) { QuickWidgetContent() } }
+
+    // «Сделано: N» → список сделанного; второе дело раскрыто — срок, заметка, «Вернуть».
+    private fun doneItems() = listOf(
+        Task(30, "Сдать ведомость", "Преподавание", "ФМШ", "ФМШ", today.toString(), "12:00", "", "done", false, 0,
+            doneAt = today.atTime(13, 40).atZone(java.time.ZoneId.systemDefault()).toInstant().toString()),
+        Task(31, "Записаться к врачу", "Личное", null, "Личное", d(-1), null, "Терапевт, кабинет 12", "done", false, 0,
+            doneAt = today.minusDays(1).atTime(9, 15).atZone(java.time.ZoneId.systemDefault()).toInstant().toString()),
+        Task(32, "Купить батарейки", "Дом", null, "Дом", null, null, "", "done", false, 0,
+            doneAt = today.minusDays(3).atTime(18, 2).atZone(java.time.ZoneId.systemDefault()).toInstant().toString())
+    )
+    @Test fun done_sheet() = shot("20-done-sheet") {
+        overScrim({ now() }) { BottomSheetSurface { DoneSheetContent(doneItems(), null, today.toString(), initialOpen = 31) {} } }
+    }
+    @Test fun done_sheet_dark() = shot("20b-done-sheet-dark", dark = true) {
+        overScrim({ now() }) { BottomSheetSurface { DoneSheetContent(doneItems(), null, today.toString()) {} } }
+    }
 }

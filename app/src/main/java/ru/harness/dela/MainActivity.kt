@@ -299,6 +299,19 @@ fun NowScreen(resumeTick: Int, snackbar: SnackbarHostState, labels: List<String>
         }
     }
 
+    // «Сделано»: список сделанного (GET /tasks?status=done), как в вебе.
+    var doneOpen by remember { mutableStateOf(false) }
+    var doneList by remember { mutableStateOf<List<Task>?>(null) }
+    var doneError by remember { mutableStateOf<String?>(null) }
+    suspend fun loadDone() {
+        try { doneList = api.doneTasks(); doneError = null }
+        catch (e: Exception) { doneError = if (Outbox.isOffline(e)) "Нет сети — список сделанного не загрузился" else (e.message ?: "Не загрузилось") }
+    }
+    // Свой порядок сфер на «Сейчас» — в обычных настройках телефона, экран получает его снаружи.
+    val groupPrefs = remember { Prefs.plain(context) }
+    fun ownOrder(): List<String> = runCatching { JSONArray(groupPrefs.getString("sphere_order", "[]")).let { a -> (0 until a.length()).map { a.getString(it) } } }.getOrDefault(emptyList())
+    var sphereOrder by remember { mutableStateOf(ownOrder()) }
+
     val actions = NowActions(
         onRefresh = { reload(); Usage.log(context, "now.refresh") },
         onTile = { opened -> Usage.log(context, "now.tile", "open" to opened) },
@@ -325,11 +338,22 @@ fun NowScreen(resumeTick: Int, snackbar: SnackbarHostState, labels: List<String>
             }
         },
         onOpen = { t, group -> open = t to group; Usage.log(context, "task.open", "group" to group) },
-        onEvent = { e -> openEvent = e; Usage.log(context, "event.open") }
+        onEvent = { e -> openEvent = e; Usage.log(context, "event.open") },
+        onShowDone = {
+            doneOpen = true; doneList = null; doneError = null
+            scope.launch { loadDone() }
+            Usage.log(context, "done.list")
+        },
+        onReorder = { visible ->
+            // Остальное — по-прежнему порядком сервера.
+            val o = (visible + sphereOrder).distinct()
+            groupPrefs.edit().putString("sphere_order", JSONArray(o).toString()).apply()
+            sphereOrder = o
+            Usage.log(context, "tasks.reorder")
+        }
     )
 
     LaunchedEffect(day) { if (dayMode) { cal = null; loadDay() } }
-    val groupPrefs = remember { Prefs.plain(context) }
     if (dayMode) {
         val todayStr = java.time.LocalDate.now().toString()
         // Линия «сейчас» сдвигается раз в минуту и на открытом экране.
@@ -353,8 +377,23 @@ fun NowScreen(resumeTick: Int, snackbar: SnackbarHostState, labels: List<String>
             val cur = groupPrefs.getStringSet("open_groups", null)?.toSet() ?: setOf("today")
             groupPrefs.edit().putStringSet("open_groups", if (isOpen) cur + key else cur - key).apply()
             Usage.log(context, "group.toggle", "group" to key, "open" to isOpen)
-        }
+        },
+        sphereOrder = sphereOrder, labels = labels
     )
+
+    if (doneOpen) {
+        ModalBottomSheet(
+            onDismissRequest = { doneOpen = false },
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+        ) {
+            Column(Modifier.padding(start = 20.dp, end = 20.dp, bottom = 20.dp)) {
+                DoneSheetContent(doneList, doneError, data?.today ?: java.time.LocalDate.now().toString()) { t ->
+                    doneOpen = false
+                    act("task.reopen", t, JSONObject().put("status", "open"), JSONObject().put("status", "done"), "Вернул в дела: ${t.title}")
+                }
+            }
+        }
+    }
 
     openEvent?.let { e ->
         ModalBottomSheet(

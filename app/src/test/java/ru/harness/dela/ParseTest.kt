@@ -117,4 +117,28 @@ class ParseTest {
         assertEquals(false, SphereColors.loadServer(org.json.JSONObject("{}")))
         SphereColors.custom = emptyMap(); SphereColors.serverHex = emptyMap(); SphereColors.serverCustom = emptySet()
     }
+
+    // Порядок сфер на «Сейчас» постоянный: свой, затем список сервера, затем остальные.
+    @Test
+    fun sphereOrderStable() {
+        assertEquals(listOf("Дом", "Учёба", "Хобби"), orderSpheres(listOf("Дом"), listOf("Работа", "Учёба", "Дом"), setOf("Хобби", "Учёба", "Дом")))
+        val o = listOf("А", "Б", "В")
+        assertEquals(listOf("Б", "А", "В"), moveSphere(o, "Б", -1))
+        assertEquals(listOf("А", "В", "Б"), moveSphere(o, "Б", 1))
+        assertEquals(o, moveSphere(o, "А", -1))
+        assertEquals(o, moveSphere(o, "Нет", 1))
+    }
+
+    // «Сделано»: только с временем, свежие сверху; время — по часам телефона.
+    @Test
+    fun doneList() {
+        fun t(id: Int, at: String?) = Task(id, "д$id", "Дом", null, "Дом", null, null, "", "done", false, 0, doneAt = at)
+        assertEquals(listOf(2, 1), lastDone(listOf(t(1, "2026-12-18T10:00:00.000Z"), t(2, "2026-12-19T09:00:00.000Z"), t(3, null))).map { it.id })
+        val z = java.time.ZoneId.of("Asia/Yekaterinburg")
+        assertEquals("сегодня, 14:05", doneWhen("2026-12-19T09:05:00.000Z", "2026-12-19", z))
+        assertTrue(doneWhen("2026-12-18T09:05:00.000Z", "2026-12-19", z).endsWith(", 14:05"))
+        assertEquals("", doneWhen("нет", "2026-12-19", z))
+        val parsed = Task.from(org.json.JSONObject("""{"id":5,"title":"x","status":"done","doneAt":"2026-12-19T09:05:00.000Z"}"""))
+        assertEquals("2026-12-19T09:05:00.000Z", parsed.doneAt)
+    }
 }
