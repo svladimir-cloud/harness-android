@@ -25,7 +25,9 @@ data class Task(
     // Повтор серии (day, week, 2week, month, year); null — разовое дело.
     val repeat: String? = null,
     // Номер серии повтора: у всех повторений одной серии он общий.
-    val series: Int? = null
+    val series: Int? = null,
+    // Когда сделано (ISO-время сервера) — у сделанных дел.
+    val doneAt: String? = null
 ) {
     // Запись, которую сервер не разобрал сам (дело с пометкой в заметке).
     val unsorted: Boolean get() = notes.startsWith("Не разобрано автоматически")
@@ -44,7 +46,8 @@ data class Task(
             fromWife = o.optStringOrNull("from") == "wife",
             attachments = o.optInt("attachments"),
             repeat = o.optStringOrNull("repeat"),
-            series = if (o.isNull("series")) null else o.optInt("series").takeIf { it > 0 }
+            series = if (o.isNull("series")) null else o.optInt("series").takeIf { it > 0 },
+            doneAt = o.optStringOrNull("doneAt")
         )
     }
 }
@@ -157,6 +160,11 @@ class Api(private val context: Context) {
     suspend fun now(): NowData = NowData.parse(nowRaw())
 
     suspend fun day(ymd: String): DayCal = withContext(Dispatchers.IO) { DayCal.parse(request("GET", "/calendar?from=$ymd&days=1")) }
+
+    // Сделанные дела (GET /tasks?status=done, как в вебе): последние 60, свежие сверху.
+    suspend fun doneTasks(): List<Task> = withContext(Dispatchers.IO) {
+        lastDone((request("GET", "/tasks?status=done").optJSONArray("items") ?: JSONArray()).map { Task.from(it) })
+    }
 
     suspend fun spheres(): JSONObject = withContext(Dispatchers.IO) {
         var o = request("GET", "/spheres")
@@ -304,3 +312,5 @@ object BuildInfo {
 fun JSONObject.optStringOrNull(key: String): String? = if (isNull(key) || !has(key)) null else optString(key).takeIf { it.isNotEmpty() }
 
 fun <T> JSONArray.map(f: (JSONObject) -> T): List<T> = (0 until length()).map { f(getJSONObject(it)) }
+
+fun lastDone(items: List<Task>, n: Int = 60): List<Task> = items.filter { it.doneAt != null }.sortedByDescending { it.doneAt }.take(n)

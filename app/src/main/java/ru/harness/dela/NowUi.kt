@@ -77,8 +77,25 @@ class NowActions(
     val onSphere: (Task, String) -> Unit = { _, _ -> },
     val onDelete: (Task) -> Unit = {},
     val onOpen: (Task, String) -> Unit = { _, _ -> },
-    val onEvent: (Event) -> Unit = {}
+    val onEvent: (Event) -> Unit = {},
+    // «Сделано: N» под заголовком — список сделанного.
+    val onShowDone: () -> Unit = {},
+    // Новый порядок плиток «По сферам» после «Раньше» / «Позже».
+    val onReorder: (List<String>) -> Unit = {}
 )
+
+// Порядок сфер постоянный, как в вебе: свой (долгое нажатие на плитку), затем список сфер
+// сервера, затем остальные — не по числу дел, чтобы плитки не прыгали.
+fun orderSpheres(own: List<String>, labels: List<String>, present: Collection<String>): List<String> =
+    (own + labels + present).distinct().filter { it in present }
+
+// Сфера на шаг раньше (by = -1) или позже (+1) среди видимых плиток.
+fun moveSphere(full: List<String>, sphere: String, by: Int): List<String> {
+    val i = full.indexOf(sphere)
+    val j = i + by
+    if (i < 0 || j !in full.indices) return full
+    return full.toMutableList().also { it.removeAt(i); it.add(j, sphere) }
+}
 
 fun tomorrow(): String = LocalDate.now().plusDays(1).toString()
 
@@ -95,15 +112,19 @@ fun NowContent(
     peek: Dp = 120.dp,
     // Раскрытые списки сверху («today», «overdue») — хранит MainActivity, как веб в localStorage.
     openGroups: Set<String> = setOf("today"),
-    onGroup: (String, Boolean) -> Unit = { _, _ -> }
+    onGroup: (String, Boolean) -> Unit = { _, _ -> },
+    // Свой порядок сфер и список сфер сервера (labels) — снаружи, экран без Prefs.
+    sphereOrder: List<String> = emptyList(),
+    labels: List<String> = emptyList()
 ) {
+    var menuFor by remember { mutableStateOf<String?>(null) }
     var selected by remember { mutableStateOf(initialSphere) }
     var opened by remember { mutableStateOf(openGroups) }
     val c = MaterialTheme.colorScheme
     PullToRefreshBox(isRefreshing = loading, onRefresh = actions.onRefresh, modifier = Modifier.fillMaxSize()) {
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 120.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             item(key = "header") {
-                ScreenHeader("Сейчас", data?.today?.let { fullDate(it) } ?: "", onFeedback) { if (data != null) DaySummary(data, actions.onEvent) }
+                ScreenHeader("Сейчас", data?.today?.let { fullDate(it) } ?: "", onFeedback) { if (data != null) DaySummary(data, actions.onEvent, actions.onShowDone) }
             }
             error?.let { item(key = "error") { StatusBanner(it) } }
             pendingItems(pending)
@@ -149,16 +170,25 @@ fun NowContent(
                 }
             }
 
-            // По сферам — все открытые дела, срочные тоже: каждая сфера видна. Больше дел — выше.
-            val bySphere = all.groupBy { it.second.sphere }.mapValues { (_, l) -> l.sortedWith(compareBy({ it.second.due ?: "9" }, { it.second.time ?: "99" })) }
-                .entries.sortedByDescending { it.value.size }.associate { it.key to it.value }
+            // По сферам — все открытые дела, срочные тоже: каждая сфера видна. Порядок постоянный.
+            val grouped = all.groupBy { it.second.sphere }.mapValues { (_, l) -> l.sortedWith(compareBy({ it.second.due ?: "9" }, { it.second.time ?: "99" })) }
+            val order = orderSpheres(sphereOrder, labels, grouped.keys)
+            val bySphere = order.associateWith { grouped.getValue(it) }
             if (bySphere.isNotEmpty()) {
                 item(key = "h-spheres") { SectionTitle("По сферам", all.size) }
                 tilesInRows(bySphere.keys.toList()) { sphere ->
                     val list = bySphere.getValue(sphere)
-                    SphereTile(sphere, list.size, list.first().second.title, selected == sphere, Modifier.weight(1f)) {
-                        selected = if (selected == sphere) null else sphere
-                        actions.onTile(selected != null)
+                    Box(Modifier.weight(1f)) {
+                        SphereTile(sphere, list.size, list.first().second.title, selected == sphere, Modifier.fillMaxWidth(), onLongClick = { menuFor = sphere }) {
+                            selected = if (selected == sphere) null else sphere
+                            actions.onTile(selected != null)
+                        }
+                        // Долгое нажатие — переставить плитку (в вебе — перетаскиванием заголовка).
+                        DropdownMenu(expanded = menuFor == sphere, onDismissRequest = { menuFor = null }) {
+                            val i = order.indexOf(sphere)
+                            if (i > 0) DropdownMenuItem(text = { Text("← Раньше") }, onClick = { menuFor = null; actions.onReorder(moveSphere(order, sphere, -1)) })
+                            if (i < order.size - 1) DropdownMenuItem(text = { Text("Позже →") }, onClick = { menuFor = null; actions.onReorder(moveSphere(order, sphere, 1)) })
+                        }
                     }
                 }
                 selected?.let { s ->
