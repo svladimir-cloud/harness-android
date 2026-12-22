@@ -345,7 +345,8 @@ fun NowScreen(resumeTick: Int, snackbar: SnackbarHostState, labels: List<String>
             Usage.log(context, "done.list")
         },
         onReorder = { visible ->
-            val o = (visible + sphereOrder + labels).distinct()
+            // Остальное — по-прежнему порядком сервера.
+            val o = (visible + sphereOrder).distinct()
             groupPrefs.edit().putString("sphere_order", JSONArray(o).toString()).apply()
             sphereOrder = o
             Usage.log(context, "tasks.reorder")
