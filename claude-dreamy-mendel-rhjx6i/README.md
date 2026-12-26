@@ -1,24 +1,24 @@
-# claude/dreamy-mendel-rhjx6i @ 92ba5c5
+# claude/dreamy-mendel-rhjx6i @ 3a6fb43
 
-- время: 2026-12-26T18:21:11Z
+- время: 2026-12-26T18:26:57Z
 - сборка: success
-- запуск: https://github.com/svladimir-cloud/harness-android/actions/runs/51988717759
+- запуск: https://github.com/svladimir-cloud/harness-android/actions/runs/51989487655
 
 ## Ошибки
 ```
 ```
 ## Хвост
 ```
+> Task :app:compileReleaseJavaWithJavac NO-SOURCE
 
 > Task :app:compileDebugKotlin
 w: file:///home/runner/work/harness-android/harness-android/app/src/main/java/ru/harness/dela/CaptureActivity.kt:107:141 'static field SOFT_INPUT_ADJUST_RESIZE: Int' is deprecated. Deprecated in Java.
 
+> Task :app:dexBuilderRelease
 > Task :app:compileDebugJavaWithJavac NO-SOURCE
 > Task :app:processDebugJavaRes
-> Task :app:compileReleaseJavaWithJavac NO-SOURCE
-> Task :app:bundleDebugClassesToCompileJar
 > Task :app:bundleDebugClassesToRuntimeJar
-> Task :app:dexBuilderRelease
+> Task :app:bundleDebugClassesToCompileJar
 > Task :app:mergeReleaseGlobalSynthetics
 > Task :app:generateReleaseLintVitalReportModel
 > Task :app:processReleaseJavaRes
@@ -37,7 +37,7 @@ w: file:///home/runner/work/harness-android/harness-android/app/src/main/java/ru
 > Task :app:packageRelease
 > Task :app:createReleaseApkListingFileRedirect
 > Task :app:assembleRelease
-gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/gradle-1798309153786.json
+gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/gradle-1798309526716.json
 
 [Incubating] Problems report is available at: file:///home/runner/work/harness-android/harness-android/build/reports/problems/problems-report.html
 
@@ -47,6 +47,6 @@ You can use '--warning-mode all' to show the individual deprecation warnings and
 
 For more on this, please refer to https://docs.gradle.org/8.14.3/userguide/command_line_interface.html#sec:command_line_warnings in the Gradle documentation.
 
-BUILD SUCCESSFUL in 2m 4s
+BUILD SUCCESSFUL in 1m 32s
 75 actionable tasks: 75 executed
 ```
