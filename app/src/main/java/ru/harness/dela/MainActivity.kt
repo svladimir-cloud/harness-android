@@ -211,6 +211,9 @@ fun NowScreen(resumeTick: Int, snackbar: SnackbarHostState, labels: List<String>
         val started = System.currentTimeMillis()
         try {
             data = api.now()
+            // Свежий /now уже в кэше — виджет перерисовываем сразу, а не ждём фоновое обновление
+            // (его система откладывает в режиме экономии на часы).
+            RefreshWorker.refreshWidget(context)
             pending = Outbox.pendingCaptures(context)
             error = null
             Usage.log(context, "now.loaded", "ms" to (System.currentTimeMillis() - started))

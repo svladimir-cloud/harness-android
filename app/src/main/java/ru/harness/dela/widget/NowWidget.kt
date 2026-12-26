@@ -1,7 +1,14 @@
 package ru.harness.dela.widget
 
 import android.content.Context
+import android.content.SharedPreferences
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.callbackFlow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -56,11 +63,28 @@ class NowWidget : GlanceAppWidget() {
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         Api(context).cachedSpheres()
-        val data = Prefs.cachedNow(context)?.let { runCatching { NowData.parse(it) }.getOrNull() }
-        val pending = ru.harness.dela.Outbox.pendingCaptures(context).size
         val configured = Prefs.configured(context)
-        provideContent { DelaGlanceTheme { NowWidgetContent(data, configured, pending) } }
+        // Glance держит сессию виджета живой ~45 с, и updateAll в это время только перерисовывает
+        // её, не вызывая provideGlance снова. Поэтому кэш читается внутри и заново при каждой
+        // его смене (список «Сейчас» и очередь записей), а не один раз при открытии сессии.
+        provideContent {
+            val tick by remember { cacheChanges(context) }.collectAsState(initial = 0)
+            val data = remember(tick) { Prefs.cachedNow(context)?.let { runCatching { NowData.parse(it) }.getOrNull() } }
+            val pending = remember(tick) { ru.harness.dela.Outbox.pendingCaptures(context).size }
+            DelaGlanceTheme { NowWidgetContent(data, configured, pending) }
+        }
     }
+}
+
+/** Счётчик смен кэша «Сейчас» и очереди записей в Prefs.plain. */
+private fun cacheChanges(context: Context): Flow<Int> = callbackFlow {
+    val prefs = Prefs.plain(context)
+    var n = 0
+    val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+        if (key == "now" || key == ru.harness.dela.Outbox.KEY) trySend(++n)
+    }
+    prefs.registerOnSharedPreferenceChangeListener(listener)
+    awaitClose { prefs.unregisterOnSharedPreferenceChangeListener(listener) }
 }
 
 private val urgentKeys = setOf("wife", "overdue", "today")
