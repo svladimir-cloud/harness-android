@@ -20,7 +20,7 @@ import java.util.UUID
 // Запись: key — сервер не создаст дубль при повторе; writtenAt — «завтра»
 // считается от момента записи; noQuestions — фону не у кого спросить.
 object Outbox {
-    private const val KEY = "outbox"
+    const val KEY = "outbox"
     private val lock = Any()
 
     data class Item(val id: String, val type: String, val text: String, val taskId: Int, val body: String, val writtenAt: String) {
