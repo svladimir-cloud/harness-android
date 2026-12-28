@@ -1,6 +1,5 @@
 package ru.harness.dela.widget
 
-import android.os.Build
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import androidx.glance.GlanceTheme
@@ -8,8 +7,8 @@ import androidx.glance.color.ColorProvider
 import androidx.glance.color.ColorProviders
 import androidx.glance.color.colorProviders
 
-// Цвета виджетов: из обоев (Android 12+), иначе — та же зелёная схема, что в
-// приложении (Theme.kt), светлая и тёмная.
+// Цвета виджетов — та же зелёная схема, что в приложении и вебе (Theme.kt), светлая
+// и тёмная; из обоев — только если явно попросить (dynamic = true).
 private fun dn(day: Long, night: Long) = ColorProvider(Color(day), Color(night))
 
 private val fallback: ColorProviders = colorProviders(
@@ -31,6 +30,6 @@ private val fallback: ColorProviders = colorProviders(
 )
 
 @Composable
-fun DelaGlanceTheme(dynamic: Boolean = Build.VERSION.SDK_INT >= 31, content: @Composable () -> Unit) {
+fun DelaGlanceTheme(dynamic: Boolean = false, content: @Composable () -> Unit) {
     GlanceTheme(colors = if (dynamic) GlanceTheme.colors else fallback, content = content)
 }
