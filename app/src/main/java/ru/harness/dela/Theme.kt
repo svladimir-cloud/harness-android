@@ -24,8 +24,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
-// Тема M3 Expressive: цвет из обоев (Android 12+), иначе — своя спокойная
-// зелёная схема; тёмная — по системе. Движение — пружины Expressive.
+// Тема M3 Expressive: своя спокойная зелёная схема, та же, что в веб-версии (цвета
+// из обоев выключены по просьбе владельца 2026-12-27: фон отличался от веба);
+// тёмная — по системе. Движение — пружины Expressive.
 
 private val DelaLight = lightColorScheme(
     primary = Color(0xFF0F6B58), onPrimary = Color.White,
@@ -76,7 +77,7 @@ fun delaScheme(dark: Boolean, dynamic: Boolean): ColorScheme {
 }
 
 @Composable
-fun DelaTheme(dark: Boolean = isSystemInDarkTheme(), dynamic: Boolean = true, content: @Composable () -> Unit) {
+fun DelaTheme(dark: Boolean = isSystemInDarkTheme(), dynamic: Boolean = false, content: @Composable () -> Unit) {
     MaterialExpressiveTheme(colorScheme = delaScheme(dark, dynamic), motionScheme = MotionScheme.expressive(), content = content)
 }
 
