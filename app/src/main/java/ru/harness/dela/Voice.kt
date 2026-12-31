@@ -43,6 +43,10 @@ fun rememberVoiceInput(ctl: CaptureController, source: String, onText: (String?)
     // остановки до начала речи), следующее нажатие отменяет совсем.
     val stopAsked = remember { booleanArrayOf(false) }
     val baseText = remember { arrayOf("") }
+    // Что голос последним поставил в поле. Поле стало другим — человек начал печатать:
+    // голос больше не трогает текст (иначе распознанное стирало напечатанное).
+    val shown = remember { arrayOf("") }
+    fun voiceSet(t: String) { if (ctl.text == shown[0]) { ctl.text = t; shown[0] = t } }
     val retried = remember { booleanArrayOf(false) }
 
     fun finish(spoken: String?, status: String? = null) {
@@ -56,20 +60,21 @@ fun rememberVoiceInput(ctl: CaptureController, source: String, onText: (String?)
         val r = recognizer ?: return
         val base = ctl.text
         baseText[0] = base
+        shown[0] = base
         ctl.error = null
         ctl.listening = true
         r.setRecognitionListener(object : RecognitionListener {
             override fun onPartialResults(partial: Bundle?) {
-                first(partial)?.let { ctl.text = appendSpoken(base, it) }
+                first(partial)?.let { voiceSet(appendSpoken(base, it)) }
             }
             override fun onResults(results: Bundle?) {
                 retried[0] = false
                 val spoken = first(results)
-                ctl.text = if (spoken != null) appendSpoken(base, spoken) else base
+                voiceSet(if (spoken != null) appendSpoken(base, spoken) else base)
                 finish(spoken)
             }
             override fun onError(error: Int) {
-                ctl.text = base
+                voiceSet(base)
                 // Прежний распознаватель ещё не отпустил сервис (повторный вызов помощника) —
                 // одна повторная попытка.
                 if (error == SpeechRecognizer.ERROR_RECOGNIZER_BUSY && !retried[0]) {
@@ -123,7 +128,7 @@ fun rememberVoiceInput(ctl: CaptureController, source: String, onText: (String?)
         when {
             ctl.listening && stopAsked[0] -> {
                 recognizer?.cancel()
-                ctl.text = baseText[0]
+                voiceSet(baseText[0])
                 finish(null, "cancel")
             }
             ctl.listening -> {
