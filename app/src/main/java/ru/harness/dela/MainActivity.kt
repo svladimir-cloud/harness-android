@@ -63,6 +63,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
@@ -194,18 +195,23 @@ fun NowScreen(resumeTick: Int, snackbar: SnackbarHostState, labels: List<String>
     var cal by remember { mutableStateOf<DayCal?>(null) }
     var calError by remember { mutableStateOf<String?>(null) }
     var calLoading by remember { mutableStateOf(false) }
-    val dayInFlight = remember { mutableSetOf<String>() }
+    // Запросы дней — общие: вкладка, возврат в приложение и подгрузка соседей ждут один и тот же
+    // запрос, а не пропускают его; отмена ждущего (сменили день) запрос не отменяет.
+    // Ошибка — внутри Result: упавший async иначе отменил бы весь scope экрана.
+    val dayReq = remember { mutableMapOf<String, kotlinx.coroutines.Deferred<Result<DayCal>>>() }
+    fun dayRequest(d: String): kotlinx.coroutines.Deferred<Result<DayCal>> =
+        dayReq.getOrPut(d) { scope.async { try { runCatching { api.day(d) } } finally { dayReq.remove(d) } } }
 
     suspend fun loadDay() {
         if (!dayMode) return
         val d = day
-        // Тот же день уже грузится (вход во вкладку и возврат в приложение разом) — второй запрос не нужен.
-        if (!dayInFlight.add(d)) return
         calLoading = true
         val ok = try {
-            val r = api.day(d)
+            val r = dayRequest(d).await().getOrThrow()
             if (d == day) { cal = r; calError = if (r.loaded) null else "Календарь ещё не загружен на сервере — видны только дела" }
             true
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
         } catch (e: Exception) {
             if (d == day) calError = when {
                 !Outbox.isOffline(e) -> e.message ?: "Календарь не загрузился"
@@ -214,15 +220,12 @@ fun NowScreen(resumeTick: Int, snackbar: SnackbarHostState, labels: List<String>
             }
             false
         } finally {
-            dayInFlight.remove(d)
             if (d == day) calLoading = false
         }
         // Соседние дни — заранее, в кэш, в фоне (не задерживая «Сейчас»).
         if (ok) for (n in listOf(1L, -1L)) {
             val nd = java.time.LocalDate.parse(d).plusDays(n).toString()
-            if (api.cachedDay(nd) == null && dayInFlight.add(nd)) scope.launch {
-                try { runCatching { api.day(nd) } } finally { dayInFlight.remove(nd) }
-            }
+            if (api.cachedDay(nd) == null) dayRequest(nd)
         }
     }
 
