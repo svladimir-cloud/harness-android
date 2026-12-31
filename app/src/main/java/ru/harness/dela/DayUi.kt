@@ -28,6 +28,7 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -100,7 +101,8 @@ fun DayContent(
     onDone: (Task) -> Unit,
     onEvent: (Event) -> Unit,
     onFeedback: (() -> Unit)?,
-    hour: Dp = 60.dp
+    hour: Dp = 60.dp,
+    refreshing: Boolean = false
 ) {
     val c = MaterialTheme.colorScheme
     val events = cal?.events.orEmpty()
@@ -127,6 +129,8 @@ fun DayContent(
                 FilledTonalIconButton(onClick = { onShift(1) }) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, "Следующий день") }
             }
         }
+        // Идёт обновление с сервера — тонкая полоса; на экране уже сохранённый день.
+        if (refreshing) LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 8.dp))
         error?.let { StatusBanner(it) }
         // Без времени: события на весь день, дела, повторения, сделанное.
         val allDay = events.filter { it.allDay }

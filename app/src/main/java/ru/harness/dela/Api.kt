@@ -159,7 +159,24 @@ class Api(private val context: Context) {
 
     suspend fun now(): NowData = NowData.parse(nowRaw())
 
-    suspend fun day(ymd: String): DayCal = withContext(Dispatchers.IO) { DayCal.parse(request("GET", "/calendar?from=$ymd&days=1")) }
+    // День календаря: с сервера — и в кэш телефона (последние DAY_CACHE дней), чтобы при
+    // переключении дней и без сети сразу показывать сохранённое.
+    suspend fun day(ymd: String): DayCal = withContext(Dispatchers.IO) {
+        val o = request("GET", "/calendar?from=$ymd&days=1")
+        cacheDay(ymd, o.toString())
+        DayCal.parse(o)
+    }
+
+    fun cachedDay(ymd: String): DayCal? =
+        Prefs.plain(context).getString("day:$ymd", null)?.let { runCatching { DayCal.parse(JSONObject(it)) }.getOrNull() }
+
+    private fun cacheDay(ymd: String, json: String) = synchronized(dayLock) {
+        val p = Prefs.plain(context)
+        val keys = dayCacheKeys(p.getString("day_keys", "") ?: "", ymd)
+        val e = p.edit().putString("day:$ymd", json).putString("day_keys", keys.kept.joinToString(","))
+        keys.dropped.forEach { e.remove("day:$it") }
+        e.apply()
+    }
 
     // Сделанные дела (GET /tasks?status=done, как в вебе): последние 60, свежие сверху.
     suspend fun doneTasks(): List<Task> = withContext(Dispatchers.IO) {
@@ -314,3 +331,14 @@ fun JSONObject.optStringOrNull(key: String): String? = if (isNull(key) || !has(k
 fun <T> JSONArray.map(f: (JSONObject) -> T): List<T> = (0 until length()).map { f(getJSONObject(it)) }
 
 fun lastDone(items: List<Task>, n: Int = 60): List<Task> = items.filter { it.doneAt != null }.sortedByDescending { it.doneAt }.take(n)
+
+private val dayLock = Any()
+const val DAY_CACHE = 7
+
+data class DayKeys(val kept: List<String>, val dropped: List<String>)
+
+/** Свежий день — в начало списка; хранится не больше [max] дней, остальные — на удаление. */
+fun dayCacheKeys(stored: String, fresh: String, max: Int = DAY_CACHE): DayKeys {
+    val all = (listOf(fresh) + stored.split(',').filter { it.isNotBlank() }).distinct()
+    return DayKeys(all.take(max), all.drop(max))
+}

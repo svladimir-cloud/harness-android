@@ -193,15 +193,30 @@ fun NowScreen(resumeTick: Int, snackbar: SnackbarHostState, labels: List<String>
     var day by remember { mutableStateOf(java.time.LocalDate.now().toString()) }
     var cal by remember { mutableStateOf<DayCal?>(null) }
     var calError by remember { mutableStateOf<String?>(null) }
+    var calLoading by remember { mutableStateOf(false) }
 
     suspend fun loadDay() {
         if (!dayMode) return
         val d = day
-        try {
+        calLoading = true
+        val ok = try {
             val r = api.day(d)
             if (d == day) { cal = r; calError = if (r.loaded) null else "Календарь ещё не загружен на сервере — видны только дела" }
+            true
         } catch (e: Exception) {
-            if (d == day) calError = if (Outbox.isOffline(e)) "Нет сети — календарь не обновился" else (e.message ?: "Календарь не загрузился")
+            if (d == day) calError = when {
+                !Outbox.isOffline(e) -> e.message ?: "Календарь не загрузился"
+                cal != null -> "Нет сети — показан сохранённый календарь"
+                else -> "Нет сети — календарь не обновился"
+            }
+            false
+        } finally {
+            if (d == day) calLoading = false
+        }
+        // Соседние дни — заранее, в кэш: листать вперёд-назад без ожидания.
+        if (ok) for (n in listOf(1L, -1L)) {
+            val nd = java.time.LocalDate.parse(d).plusDays(n).toString()
+            if (api.cachedDay(nd) == null) runCatching { api.day(nd) }
         }
     }
 
@@ -356,7 +371,8 @@ fun NowScreen(resumeTick: Int, snackbar: SnackbarHostState, labels: List<String>
         }
     )
 
-    LaunchedEffect(day) { if (dayMode) { cal = null; loadDay() } }
+    // Сохранённый день — сразу, свежий — когда придёт.
+    LaunchedEffect(day) { if (dayMode) { cal = api.cachedDay(day); calError = null; loadDay() } }
     if (dayMode) {
         val todayStr = java.time.LocalDate.now().toString()
         // Линия «сейчас» сдвигается раз в минуту и на открытом экране.
@@ -365,7 +381,7 @@ fun NowScreen(resumeTick: Int, snackbar: SnackbarHostState, labels: List<String>
         DayContent(
             day = day, today = todayStr,
             tasks = data?.groups?.flatMap { it.items }?.filter { it.due == day }.orEmpty(),
-            cal = cal, error = calError ?: error, nowMinutes = nowMin,
+            cal = cal, error = calError ?: error, nowMinutes = nowMin, refreshing = calLoading,
             onShift = { n -> day = java.time.LocalDate.parse(day).plusDays(n.toLong()).toString(); Usage.log(context, "day.shift", "by" to n) },
             onToday = { day = todayStr; Usage.log(context, "day.today") },
             onTask = { t -> open = t to "day"; Usage.log(context, "task.open", "group" to "day") },

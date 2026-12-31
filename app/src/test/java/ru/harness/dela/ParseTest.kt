@@ -141,4 +141,13 @@ class ParseTest {
         val parsed = Task.from(org.json.JSONObject("""{"id":5,"title":"x","status":"done","doneAt":"2026-12-19T09:05:00.000Z"}"""))
         assertEquals("2026-12-19T09:05:00.000Z", parsed.doneAt)
     }
+
+    @Test fun dayCacheKeepsLastDays() {
+        val k = dayCacheKeys("2027-01-02,2027-01-01,2026-12-31", "2027-01-03", max = 3)
+        assertEquals(listOf("2027-01-03", "2027-01-02", "2027-01-01"), k.kept)
+        assertEquals(listOf("2026-12-31"), k.dropped)
+        // Повторный день поднимается наверх, не дублируется.
+        assertEquals(listOf("2027-01-01", "2027-01-03"), dayCacheKeys("2027-01-03,2027-01-01", "2027-01-01").kept)
+        assertEquals(listOf("2027-01-05"), dayCacheKeys("", "2027-01-05").kept)
+    }
 }
