@@ -63,6 +63,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
@@ -193,21 +194,45 @@ fun NowScreen(resumeTick: Int, snackbar: SnackbarHostState, labels: List<String>
     var day by remember { mutableStateOf(java.time.LocalDate.now().toString()) }
     var cal by remember { mutableStateOf<DayCal?>(null) }
     var calError by remember { mutableStateOf<String?>(null) }
+    var calLoading by remember { mutableStateOf(false) }
+    // Запросы дней — общие: вкладка, возврат в приложение и подгрузка соседей ждут один и тот же
+    // запрос, а не пропускают его; отмена ждущего (сменили день) запрос не отменяет.
+    // Ошибка — внутри Result: упавший async иначе отменил бы весь scope экрана.
+    val dayReq = remember { mutableMapOf<String, kotlinx.coroutines.Deferred<Result<DayCal>>>() }
+    fun dayRequest(d: String): kotlinx.coroutines.Deferred<Result<DayCal>> =
+        dayReq.getOrPut(d) { scope.async { try { runCatching { api.day(d) } } finally { dayReq.remove(d) } } }
 
     suspend fun loadDay() {
         if (!dayMode) return
         val d = day
-        try {
-            val r = api.day(d)
+        calLoading = true
+        val ok = try {
+            val r = dayRequest(d).await().getOrThrow()
             if (d == day) { cal = r; calError = if (r.loaded) null else "Календарь ещё не загружен на сервере — видны только дела" }
+            true
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
         } catch (e: Exception) {
-            if (d == day) calError = if (Outbox.isOffline(e)) "Нет сети — календарь не обновился" else (e.message ?: "Календарь не загрузился")
+            if (d == day) calError = when {
+                !Outbox.isOffline(e) -> e.message ?: "Календарь не загрузился"
+                cal != null -> "Нет сети — показан сохранённый календарь"
+                else -> "Нет сети — календарь не обновился"
+            }
+            false
+        } finally {
+            if (d == day) calLoading = false
+        }
+        // Соседние дни — заранее, в кэш, в фоне (не задерживая «Сейчас»).
+        if (ok) for (n in listOf(1L, -1L)) {
+            val nd = java.time.LocalDate.parse(d).plusDays(n).toString()
+            if (api.cachedDay(nd) == null) dayRequest(nd)
         }
     }
 
-    suspend fun load() {
+    // quiet — обновить в фоне, без индикатора (после действия список уже поправлен на месте).
+    suspend fun load(quiet: Boolean = false) {
         loadDay()
-        loading = true
+        if (!quiet) loading = true
         val started = System.currentTimeMillis()
         try {
             data = api.now()
@@ -226,24 +251,36 @@ fun NowScreen(resumeTick: Int, snackbar: SnackbarHostState, labels: List<String>
         }
     }
 
-    fun reload() {
+    fun reload(quiet: Boolean = false) {
         pending = Outbox.pendingCaptures(context)
         if (Outbox.all(context).isNotEmpty()) SyncWorker.kick(context)
-        scope.launch { load() }
+        scope.launch { load(quiet) }
     }
 
-    LaunchedEffect(resumeTick) { reload() }
+    // Возврат в приложение: сохранённый список уже на экране — обновляем без индикатора.
+    LaunchedEffect(resumeTick) { reload(quiet = data != null) }
 
     // Действие с делом → сервер; без сети — в очередь и сразу на экран и в виджет.
     // after — сообщение по ответу сервера и свежему списку (null — обычное message).
     fun act(name: String, t: Task, body: JSONObject, undoBody: JSONObject?, message: String?, after: ((Task, NowData?) -> String?)? = null) {
+        // Сразу на экран и в виджет (правка сохранённого списка, как без сети), сервер — следом.
+        // «Это и следующие» / «все повторения» на месте не посчитать — их ждём от сервера.
+        val original = Prefs.cachedNow(context)
+        if (original != null && !body.has("scope")) {
+            val edited = LocalEdit.apply(original, t.id, body)
+            Prefs.cacheNow(context, edited)
+            data = NowData.parse(edited)
+            RefreshWorker.refreshWidget(context)
+        }
         scope.launch {
+            var patched = false
             try {
                 val res = api.patchRaw(t.id, body)
+                patched = true
                 Usage.log(context, name, "source" to "app")
                 pending = Outbox.pendingCaptures(context)
                 if (Outbox.all(context).isNotEmpty()) SyncWorker.kick(context)
-                load()
+                load(quiet = true)
                 RefreshWorker.refreshNow(context)
                 val message = after?.invoke(res, data) ?: message
                 if (message != null) {
@@ -259,12 +296,24 @@ fun NowScreen(resumeTick: Int, snackbar: SnackbarHostState, labels: List<String>
                         RefreshWorker.refreshNow(context)
                     }
                 }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                // Экран закрыли (другая вкладка) — правка уже ушла или уйдёт; список не откатываем.
+                throw e
             } catch (e: Exception) {
-                if (!Outbox.isOffline(e)) {
+                if (patched) {
+                    // Сервер правку принял, не удалось потом (отмена и т. п.) — только свежий список.
+                    reload(quiet = true)
                     snackbar.showSnackbar(e.message ?: "Не получилось")
                     return@launch
                 }
-                val before = Prefs.cachedNow(context)
+                if (!Outbox.isOffline(e)) {
+                    // Сервер отказал — вернуть список как был и сверить с сервером.
+                    original?.let { Prefs.cacheNow(context, it); data = NowData.parse(it); RefreshWorker.refreshWidget(context) }
+                    reload(quiet = true)
+                    snackbar.showSnackbar(e.message ?: "Не получилось")
+                    return@launch
+                }
+                val before = original
                 val opId = Outbox.addPatch(context, t.id, body)
                 before?.let { c ->
                     val edited = LocalEdit.apply(c, t.id, body)
@@ -356,7 +405,8 @@ fun NowScreen(resumeTick: Int, snackbar: SnackbarHostState, labels: List<String>
         }
     )
 
-    LaunchedEffect(day) { if (dayMode) { cal = null; loadDay() } }
+    // Сохранённый день — сразу, свежий — когда придёт.
+    LaunchedEffect(day) { if (dayMode) { cal = api.cachedDay(day); calError = null; loadDay() } }
     if (dayMode) {
         val todayStr = java.time.LocalDate.now().toString()
         // Линия «сейчас» сдвигается раз в минуту и на открытом экране.
@@ -365,7 +415,7 @@ fun NowScreen(resumeTick: Int, snackbar: SnackbarHostState, labels: List<String>
         DayContent(
             day = day, today = todayStr,
             tasks = data?.groups?.flatMap { it.items }?.filter { it.due == day }.orEmpty(),
-            cal = cal, error = calError ?: error, nowMinutes = nowMin,
+            cal = cal, error = calError ?: error, nowMinutes = nowMin, refreshing = calLoading,
             onShift = { n -> day = java.time.LocalDate.parse(day).plusDays(n.toLong()).toString(); Usage.log(context, "day.shift", "by" to n) },
             onToday = { day = todayStr; Usage.log(context, "day.today") },
             onTask = { t -> open = t to "day"; Usage.log(context, "task.open", "group" to "day") },

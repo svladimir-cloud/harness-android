@@ -69,6 +69,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.input.ImeAction
@@ -301,6 +303,10 @@ fun ChatInput(ctl: CaptureController, onSend: () -> Unit, onMic: (() -> Unit)?, 
     val focus = remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
     if (autoFocus) LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
+    val focusManager = LocalFocusManager.current
+    // Голос и клавиатура не вместе: запись голосом прячет клавиатуру, а нажатие на поле
+    // (клавиатура открылась) останавливает запись.
+    LaunchedEffect(ctl.listening) { if (ctl.listening) { keyboard?.hide(); focusManager.clearFocus() } }
     LaunchedEffect(ctl.focusTick) {
         if (ctl.focusTick > 0) {
             runCatching { focus.requestFocus() }
@@ -322,7 +328,7 @@ fun ChatInput(ctl: CaptureController, onSend: () -> Unit, onMic: (() -> Unit)?, 
         Row(verticalAlignment = Alignment.Bottom) {
             TextField(
                 value = ctl.text, onValueChange = { ctl.text = it },
-                modifier = Modifier.weight(1f).focusRequester(focus),
+                modifier = Modifier.weight(1f).focusRequester(focus).onFocusChanged { if (it.isFocused && ctl.listening) ctl.stopVoiceForTyping?.invoke() },
                 placeholder = { Text(if (ctl.question != null) "Ответ" else "Записать дело или идею…", style = MaterialTheme.typography.bodyLarge) },
                 textStyle = MaterialTheme.typography.bodyLarge, maxLines = 5,
                 shape = RoundedCornerShape(28.dp),

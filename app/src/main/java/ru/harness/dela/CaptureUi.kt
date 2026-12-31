@@ -24,6 +24,8 @@ class CaptureController(initial: String = "", idea: Boolean = false) {
     var error by mutableStateOf<String?>(null)
     // Идёт распознавание речи: текст в поле обновляется по ходу.
     var listening by mutableStateOf(false)
+    // Прервать запись голосом ради набора: распознанное до сих пор остаётся, ничего не отправляется.
+    var stopVoiceForTyping: (() -> Unit)? = null
     // Увеличить — поле получит фокус и откроется клавиатура.
     var focusTick by mutableIntStateOf(0)
     // Записи, отправленные из этого окна: на экране блокировки видны только они.

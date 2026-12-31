@@ -287,6 +287,15 @@ class ScreenshotTest {
         val day = today.toString()
         frame(4) { DayContent(day, day, busyDay().groups.flatMap { it.items }.filter { it.due == day }, dayCal(day), null, 15 * 60 + 40, {}, {}, {}, {}, {}, {}) }
     }
+    // Без сети: сохранённый день и пометка; обновление — тонкая полоса под заголовком.
+    @Test fun day_tab_offline() = shot("19c-day-offline") {
+        val day = today.toString()
+        frame(4) { DayContent(day, day, busyDay().groups.flatMap { it.items }.filter { it.due == day }, dayCal(day), "Нет сети — показан сохранённый календарь", 15 * 60 + 40, {}, {}, {}, {}, {}, {}) }
+    }
+    @Test fun day_tab_refreshing() = shot("19d-day-refreshing") {
+        val day = today.toString()
+        frame(4) { DayContent(day, day, busyDay().groups.flatMap { it.items }.filter { it.due == day }, dayCal(day), null, 15 * 60 + 40, {}, {}, {}, {}, {}, {}, refreshing = true) }
+    }
     // Карточка мероприятия: нажатие на событие под заголовком «Сейчас».
     @Test fun event_sheet() = shot("05l-event-sheet") {
         val e = Event("ИИИБ-21 лек", System.currentTimeMillis() + 3_600_000, System.currentTimeMillis() + 9_000_000, false, "Учёба", null,
