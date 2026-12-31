@@ -328,7 +328,7 @@ fun ChatInput(ctl: CaptureController, onSend: () -> Unit, onMic: (() -> Unit)?, 
         Row(verticalAlignment = Alignment.Bottom) {
             TextField(
                 value = ctl.text, onValueChange = { ctl.text = it },
-                modifier = Modifier.weight(1f).focusRequester(focus).onFocusChanged { if (it.isFocused && ctl.listening) onMic?.invoke() },
+                modifier = Modifier.weight(1f).focusRequester(focus).onFocusChanged { if (it.isFocused && ctl.listening) ctl.stopVoiceForTyping?.invoke() },
                 placeholder = { Text(if (ctl.question != null) "Ответ" else "Записать дело или идею…", style = MaterialTheme.typography.bodyLarge) },
                 textStyle = MaterialTheme.typography.bodyLarge, maxLines = 5,
                 shape = RoundedCornerShape(28.dp),

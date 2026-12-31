@@ -194,10 +194,13 @@ fun NowScreen(resumeTick: Int, snackbar: SnackbarHostState, labels: List<String>
     var cal by remember { mutableStateOf<DayCal?>(null) }
     var calError by remember { mutableStateOf<String?>(null) }
     var calLoading by remember { mutableStateOf(false) }
+    val dayInFlight = remember { mutableSetOf<String>() }
 
     suspend fun loadDay() {
         if (!dayMode) return
         val d = day
+        // Тот же день уже грузится (вход во вкладку и возврат в приложение разом) — второй запрос не нужен.
+        if (!dayInFlight.add(d)) return
         calLoading = true
         val ok = try {
             val r = api.day(d)
@@ -211,12 +214,15 @@ fun NowScreen(resumeTick: Int, snackbar: SnackbarHostState, labels: List<String>
             }
             false
         } finally {
+            dayInFlight.remove(d)
             if (d == day) calLoading = false
         }
-        // Соседние дни — заранее, в кэш: листать вперёд-назад без ожидания.
+        // Соседние дни — заранее, в кэш, в фоне (не задерживая «Сейчас»).
         if (ok) for (n in listOf(1L, -1L)) {
             val nd = java.time.LocalDate.parse(d).plusDays(n).toString()
-            if (api.cachedDay(nd) == null) runCatching { api.day(nd) }
+            if (api.cachedDay(nd) == null && dayInFlight.add(nd)) scope.launch {
+                try { runCatching { api.day(nd) } } finally { dayInFlight.remove(nd) }
+            }
         }
     }
 
@@ -264,8 +270,10 @@ fun NowScreen(resumeTick: Int, snackbar: SnackbarHostState, labels: List<String>
             RefreshWorker.refreshWidget(context)
         }
         scope.launch {
+            var patched = false
             try {
                 val res = api.patchRaw(t.id, body)
+                patched = true
                 Usage.log(context, name, "source" to "app")
                 pending = Outbox.pendingCaptures(context)
                 if (Outbox.all(context).isNotEmpty()) SyncWorker.kick(context)
@@ -285,10 +293,20 @@ fun NowScreen(resumeTick: Int, snackbar: SnackbarHostState, labels: List<String>
                         RefreshWorker.refreshNow(context)
                     }
                 }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                // Экран закрыли (другая вкладка) — правка уже ушла или уйдёт; список не откатываем.
+                throw e
             } catch (e: Exception) {
+                if (patched) {
+                    // Сервер правку принял, не удалось потом (отмена и т. п.) — только свежий список.
+                    reload(quiet = true)
+                    snackbar.showSnackbar(e.message ?: "Не получилось")
+                    return@launch
+                }
                 if (!Outbox.isOffline(e)) {
-                    // Сервер отказал — вернуть список как был.
+                    // Сервер отказал — вернуть список как был и сверить с сервером.
                     original?.let { Prefs.cacheNow(context, it); data = NowData.parse(it); RefreshWorker.refreshWidget(context) }
+                    reload(quiet = true)
                     snackbar.showSnackbar(e.message ?: "Не получилось")
                     return@launch
                 }

@@ -65,15 +65,18 @@ fun rememberVoiceInput(ctl: CaptureController, source: String, onText: (String?)
         ctl.listening = true
         r.setRecognitionListener(object : RecognitionListener {
             override fun onPartialResults(partial: Bundle?) {
+                if (!ctl.listening) return
                 first(partial)?.let { voiceSet(appendSpoken(base, it)) }
             }
             override fun onResults(results: Bundle?) {
+                if (!ctl.listening) return
                 retried[0] = false
                 val spoken = first(results)
                 voiceSet(if (spoken != null) appendSpoken(base, spoken) else base)
                 finish(spoken)
             }
             override fun onError(error: Int) {
+                if (!ctl.listening) return
                 voiceSet(base)
                 // Прежний распознаватель ещё не отпустил сервис (повторный вызов помощника) —
                 // одна повторная попытка.
@@ -115,6 +118,15 @@ fun rememberVoiceInput(ctl: CaptureController, source: String, onText: (String?)
                 .putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
                 .putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, context.packageName)
         )
+    }
+
+    // Нажали на поле во время записи — отменить распознавание (stop мог бы так и не ответить),
+    // текст в поле оставить как есть, без автоотправки.
+    ctl.stopVoiceForTyping = {
+        if (ctl.listening) {
+            recognizer?.cancel()
+            finish(null, "typing")
+        }
     }
 
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
