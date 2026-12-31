@@ -220,9 +220,10 @@ fun NowScreen(resumeTick: Int, snackbar: SnackbarHostState, labels: List<String>
         }
     }
 
-    suspend fun load() {
+    // quiet — обновить в фоне, без индикатора (после действия список уже поправлен на месте).
+    suspend fun load(quiet: Boolean = false) {
         loadDay()
-        loading = true
+        if (!quiet) loading = true
         val started = System.currentTimeMillis()
         try {
             data = api.now()
@@ -241,24 +242,34 @@ fun NowScreen(resumeTick: Int, snackbar: SnackbarHostState, labels: List<String>
         }
     }
 
-    fun reload() {
+    fun reload(quiet: Boolean = false) {
         pending = Outbox.pendingCaptures(context)
         if (Outbox.all(context).isNotEmpty()) SyncWorker.kick(context)
-        scope.launch { load() }
+        scope.launch { load(quiet) }
     }
 
-    LaunchedEffect(resumeTick) { reload() }
+    // Возврат в приложение: сохранённый список уже на экране — обновляем без индикатора.
+    LaunchedEffect(resumeTick) { reload(quiet = data != null) }
 
     // Действие с делом → сервер; без сети — в очередь и сразу на экран и в виджет.
     // after — сообщение по ответу сервера и свежему списку (null — обычное message).
     fun act(name: String, t: Task, body: JSONObject, undoBody: JSONObject?, message: String?, after: ((Task, NowData?) -> String?)? = null) {
+        // Сразу на экран и в виджет (правка сохранённого списка, как без сети), сервер — следом.
+        // «Это и следующие» / «все повторения» на месте не посчитать — их ждём от сервера.
+        val original = Prefs.cachedNow(context)
+        if (original != null && !body.has("scope")) {
+            val edited = LocalEdit.apply(original, t.id, body)
+            Prefs.cacheNow(context, edited)
+            data = NowData.parse(edited)
+            RefreshWorker.refreshWidget(context)
+        }
         scope.launch {
             try {
                 val res = api.patchRaw(t.id, body)
                 Usage.log(context, name, "source" to "app")
                 pending = Outbox.pendingCaptures(context)
                 if (Outbox.all(context).isNotEmpty()) SyncWorker.kick(context)
-                load()
+                load(quiet = true)
                 RefreshWorker.refreshNow(context)
                 val message = after?.invoke(res, data) ?: message
                 if (message != null) {
@@ -276,10 +287,12 @@ fun NowScreen(resumeTick: Int, snackbar: SnackbarHostState, labels: List<String>
                 }
             } catch (e: Exception) {
                 if (!Outbox.isOffline(e)) {
+                    // Сервер отказал — вернуть список как был.
+                    original?.let { Prefs.cacheNow(context, it); data = NowData.parse(it); RefreshWorker.refreshWidget(context) }
                     snackbar.showSnackbar(e.message ?: "Не получилось")
                     return@launch
                 }
-                val before = Prefs.cachedNow(context)
+                val before = original
                 val opId = Outbox.addPatch(context, t.id, body)
                 before?.let { c ->
                     val edited = LocalEdit.apply(c, t.id, body)
