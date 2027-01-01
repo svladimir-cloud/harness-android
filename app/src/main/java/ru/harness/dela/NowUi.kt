@@ -334,7 +334,7 @@ fun TaskSheetContent(
         // Повторяющиеся дела пока без шагов (как на сервере).
         if (t.repeat == null && t.series == null) {
             StepsSection(t, onSteps)
-            BreakdownBlock(breakdown, onBreakdown, onBreakdownClose) { add -> if (onSteps(t.steps + add.map { Step(0, it) }, "task.breakdown_save", "Шагов добавлено: ${add.size}")) onBreakdownClose() }
+            BreakdownBlock(breakdown, onBreakdown, onBreakdownClose) { add -> if (add.isEmpty()) onBreakdownClose() else if (onSteps(t.steps + add.map { Step(0, it) }, "task.breakdown_save", "Шагов добавлено: ${add.size}")) onBreakdownClose() }
         }
         FlowRow(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             val options = listOf(
