@@ -8,6 +8,8 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -524,7 +526,7 @@ fun NowScreen(resumeTick: Int, snackbar: SnackbarHostState, labels: List<String>
             onDismissRequest = { openEvent = null },
             containerColor = MaterialTheme.colorScheme.surfaceContainerLow
         ) {
-            Column(Modifier.padding(start = 20.dp, end = 20.dp, bottom = 20.dp)) {
+            Column(Modifier.verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, bottom = 20.dp)) {
                 EventSheetContent(e) { u -> uriHandler.openUri(u) }
             }
         }
@@ -545,7 +547,7 @@ fun NowScreen(resumeTick: Int, snackbar: SnackbarHostState, labels: List<String>
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
             containerColor = MaterialTheme.colorScheme.surfaceContainerLow
         ) {
-            Column(Modifier.padding(start = 20.dp, end = 20.dp, bottom = 20.dp)) {
+            Column(Modifier.verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, bottom = 20.dp)) {
                 TaskSheetContent(
                     t, group, Prefs.recentSpheres(context), labels,
                     onDone = { open = null; actions.onDone(t.copy(step = null)) },
@@ -656,7 +658,7 @@ fun IdeasScreen(resumeTick: Int, snackbar: SnackbarHostState, onFeedback: () -> 
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
             containerColor = MaterialTheme.colorScheme.surfaceContainerLow
         ) {
-            Column(Modifier.padding(start = 20.dp, end = 20.dp, bottom = 20.dp)) {
+            Column(Modifier.verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, bottom = 20.dp)) {
                 IdeaSheetContent(
                     idea, Prefs.recentSpheres(context), labels,
                     onText = { v -> ideaAct("idea.text", idea, JSONObject().put("text", v), "Текст сохранён", JSONObject().put("text", idea.text)) },
