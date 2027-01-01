@@ -201,6 +201,8 @@ class DoneAction : ActionCallback {
             val t = Prefs.cachedNow(context)?.let { runCatching { NowData.parse(it) }.getOrNull() }
                 ?.groups?.flatMap { it.items }?.find { it.id == id }
             val step = t?.step
+            // Шаг ещё без номера (ждёт отправки) — кольцо не трогаем: откроется приложение.
+            if (t != null && step != null && t.steps.any { it.id == 0 }) { NowWidget().updateAll(context); return }
             if (t != null && step != null) Api(context).patchRaw(id, stepsBody(t.withCurrentStepDone()))
             else Api(context).setStatus(id, "done")
             Usage.log(context, if (step != null) "task.step_done" else "task.done", "source" to "widget")

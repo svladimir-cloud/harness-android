@@ -188,11 +188,11 @@ class ScreenshotTest {
         overScrim({ now() }) { BottomSheetSurface { TaskSheetContent(t, "today", recent, labels, {}, { _, _ -> }, {}, {}) } }
     }
     // Шаги внутри дела: в списке — текущий шаг крупно; ждущее дело — в плитке «Жду».
-    private val carSteps = listOf(Step(1, "Закинуть деньги на счёт", "done"), Step(2, "Проверить зачисление", waitUntil = d(3), remindAt = "${d(3)}T10:00"), Step(3, "Дождаться списания"))
+    private val carSteps = listOf(Step(1, "Заполнить заявление", "done"), Step(2, "Получить ответ из мастерской", waitUntil = d(3), remindAt = "${d(3)}T10:00"), Step(3, "Забрать велосипед"))
     private fun stepsDay(): NowData {
         val base = busyDay()
         val report = base.groups[2].items[0].copy(steps = listOf(Step(1, "Собрать цифры за месяц"), Step(2, "Написать выводы")), step = Step(1, "Собрать цифры за месяц"))
-        val car = task(40, "Закрыть автокредит", "Личное").copy(steps = carSteps, step = carSteps[1], stepsDone = 1, waitUntil = d(3))
+        val car = task(40, "Починить велосипед", "Личное").copy(steps = carSteps, step = carSteps[1], stepsDone = 1, waitUntil = d(3))
         return base.copy(groups = base.groups.map { g -> if (g.key == "today") g.copy(items = listOf(report) + g.items.drop(1)) else g } + Group("waiting", "Жду", listOf(car)))
     }
     @Test fun now_steps() = shot("01g-now-steps") { now(stepsDay(), groups = setOf("today", "waiting")) }
@@ -402,7 +402,7 @@ class ScreenshotTest {
     }
 
     @Test fun widget_now() = widgetShot("16-widget-now", 320, 260) { DelaGlanceTheme(dynamic = false) { NowWidgetContent(busyDay(), true, 1, lazy = false) } }
-    @Test fun widget_now_steps() = widgetShot("16d-widget-now-steps", 320, 260) { DelaGlanceTheme(dynamic = false) { NowWidgetContent(stepsDay(), true, 1, lazy = false) } }
+    @Test fun widget_now_steps() = widgetShot("16d-widget-now-steps", 320, 520) { DelaGlanceTheme(dynamic = false) { NowWidgetContent(stepsDay(), true, 1, lazy = false) } }
     @Test fun widget_now_empty() = widgetShot("16b-widget-now-empty", 320, 180) { DelaGlanceTheme(dynamic = false) { NowWidgetContent(emptyDay(), true, 0) } }
     @Test fun widget_now_dark() = widgetShot("16c-widget-now-dark", 320, 260, night = true) { DelaGlanceTheme(dynamic = false) { NowWidgetContent(busyDay(), true, 0, lazy = false) } }
     @Test fun widget_quick() = widgetShot("17-widget-quick", 360, 64) { DelaGlanceTheme(dynamic = false) { QuickWidgetContent() } }

@@ -328,7 +328,7 @@ fun TaskSheetContent(
             style = MaterialTheme.typography.bodyMedium, color = c.onSurfaceVariant, modifier = Modifier.padding(start = 16.dp, top = 6.dp, end = 8.dp)
         )
         // Повторяющиеся дела пока без шагов (как на сервере).
-        if (t.repeat == null) StepsSection(t, onSteps)
+        if (t.repeat == null && t.series == null) StepsSection(t, onSteps)
         FlowRow(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             val options = listOf(
                 Triple("Сегодня", "today", today.toString()),
@@ -394,7 +394,8 @@ fun TaskSheetContent(
 fun StepsSection(t: Task, onSteps: (List<Step>, String, String?) -> Unit) {
     val c = MaterialTheme.colorScheme
     val color = SphereColors.of(t.sphere, t.sub)
-    var editing by remember(t.id) { mutableStateOf<Int?>(null) }
+    // Правка текста — по месту в списке; список изменился (убрали шаг, пришёл свежий) — правка сброшена.
+    var editing by remember(t.id, t.steps) { mutableStateOf<Int?>(null) }
     var draft by remember(t.id) { mutableStateOf("") }
     var adding by remember(t.id) { mutableStateOf("") }
     var picker by remember(t.id) { mutableStateOf<String?>(null) }
@@ -476,7 +477,14 @@ fun StepsSection(t: Task, onSteps: (List<Step>, String, String?) -> Unit) {
     when (picker) {
         "wait", "remindDay" -> {
             val start = (if (picker == "wait") cur?.waitUntil else cur?.remindAt?.substringBefore("T")) ?: today.plusDays(1).toString()
-            val state = rememberDatePickerState(initialSelectedDateMillis = LocalDate.parse(start).atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli())
+            // «Жду до» — только будущие дни (сегодня и раньше ничего бы не изменили); напоминание — с сегодня.
+            val first = if (picker == "wait") today.plusDays(1) else today
+            val state = rememberDatePickerState(
+                initialSelectedDateMillis = maxOf(LocalDate.parse(start), first).atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli(),
+                selectableDates = object : androidx.compose.material3.SelectableDates {
+                    override fun isSelectableDate(utcTimeMillis: Long) = !Instant.ofEpochMilli(utcTimeMillis).atZone(ZoneOffset.UTC).toLocalDate().isBefore(first)
+                }
+            )
             DatePickerDialog(
                 onDismissRequest = { picker = null },
                 confirmButton = {
@@ -491,7 +499,9 @@ fun StepsSection(t: Task, onSteps: (List<Step>, String, String?) -> Unit) {
             ) { DatePicker(state) }
         }
         "remindTime" -> {
-            val (h, m) = (cur?.remindAt?.substringAfter("T") ?: "10:00").split(":").map { it.toInt() }
+            val hm = (cur?.remindAt?.substringAfter("T") ?: "10:00").split(":")
+            val h = hm.getOrNull(0)?.toIntOrNull() ?: 10
+            val m = hm.getOrNull(1)?.toIntOrNull() ?: 0
             val state = rememberTimePickerState(initialHour = h, initialMinute = m, is24Hour = true)
             AlertDialog(
                 onDismissRequest = { picker = null },

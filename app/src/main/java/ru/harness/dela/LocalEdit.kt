@@ -35,12 +35,14 @@ object LocalEdit {
         if (body.has("notes")) t.put("notes", body.getString("notes"))
         if (body.has("due")) t.put("due", if (body.isNull("due")) JSONObject.NULL else body.getString("due"))
         if (body.has("time")) t.put("time", if (body.isNull("time")) JSONObject.NULL else body.getString("time"))
-        if (body.has("steps")) applySteps(t, body.getJSONArray("steps"), today)
         if (body.has("sphere")) {
             val label = body.getString("sphere")
             t.put("sphere", label).put("label", label).put("sub", JSONObject.NULL)
         }
-        // «Жду» — если сервер уже знает эту группу; иначе — по сроку, как раньше.
+        // Шаги и «жду до» — заново после любой правки: новый срок дела тоже снимает ожидание.
+        (if (body.has("steps")) body.getJSONArray("steps") else t.optJSONArray("steps"))?.let { applySteps(t, it, today) }
+        // «Жду» — если сервер уже знает эту группу; иначе — по сроку, как раньше (кэш от старого
+        // сервера: «жду до» скрывается до следующей загрузки, дело не теряется).
         val key = groupOf(t, today)
         val keys = (0 until groups.length()).map { groups.getJSONObject(it).optString("key") }
         val target = if (key in keys) key else groupOf(t.put("waitUntil", JSONObject.NULL), today)

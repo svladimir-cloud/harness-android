@@ -262,7 +262,7 @@ fun NowScreen(resumeTick: Int, snackbar: SnackbarHostState, labels: List<String>
 
     // Действие с делом → сервер; без сети — в очередь и сразу на экран и в виджет.
     // after — сообщение по ответу сервера и свежему списку (null — обычное message).
-    fun act(name: String, t: Task, body: JSONObject, undoBody: JSONObject?, message: String?, after: ((Task, NowData?) -> String?)? = null) {
+    fun act(name: String, t: Task, body: JSONObject, undoBody: JSONObject?, message: String?, after: ((Task, NowData?) -> String?)? = null, onSettled: (() -> Unit)? = null) {
         // Сразу на экран и в виджет (правка сохранённого списка, как без сети), сервер — следом.
         // «Это и следующие» / «все повторения» на месте не посчитать — их ждём от сервера.
         val original = Prefs.cachedNow(context)
@@ -277,10 +277,12 @@ fun NowScreen(resumeTick: Int, snackbar: SnackbarHostState, labels: List<String>
             try {
                 val res = api.patchRaw(t.id, body)
                 patched = true
+                if (body.has("steps")) Outbox.dropSteps(context, t.id)
                 Usage.log(context, name, "source" to "app")
                 pending = Outbox.pendingCaptures(context)
                 if (Outbox.all(context).isNotEmpty()) SyncWorker.kick(context)
                 load(quiet = true)
+                onSettled?.invoke()
                 RefreshWorker.refreshNow(context)
                 val message = after?.invoke(res, data) ?: message
                 if (message != null) {
@@ -298,8 +300,10 @@ fun NowScreen(resumeTick: Int, snackbar: SnackbarHostState, labels: List<String>
                 }
             } catch (e: kotlinx.coroutines.CancellationException) {
                 // Экран закрыли (другая вкладка) — правка уже ушла или уйдёт; список не откатываем.
+                onSettled?.invoke()
                 throw e
             } catch (e: Exception) {
+                onSettled?.invoke()
                 if (patched) {
                     // Сервер правку принял, не удалось потом (отмена и т. п.) — только свежий список.
                     reload(quiet = true)
@@ -328,6 +332,8 @@ fun NowScreen(resumeTick: Int, snackbar: SnackbarHostState, labels: List<String>
                         Prefs.cacheNow(context, before)
                         data = NowData.parse(before)
                         RefreshWorker.refreshWidget(context)
+                        // Шаги: отменённый список мог заменить прежний неотправленный — вернуть прежний.
+                        if (body.has("steps") && undoBody != null) Outbox.addPatch(context, t.id, undoBody)
                     } else if (undoBody != null) Outbox.addPatch(context, t.id, undoBody)
                     Usage.log(context, "$name.undo")
                 }
@@ -337,13 +343,23 @@ fun NowScreen(resumeTick: Int, snackbar: SnackbarHostState, labels: List<String>
 
     // Шаги — весь список (сервер: PATCH {steps}); отмена возвращает прежний список.
     // Последний шаг сделан — предложить закрыть дело, само дело не закрывается.
+    // Пока список шагов дела уходит на сервер, следующая правка ждёт: иначе шаг без номера ушёл бы
+    // дважды, а списки могли бы прийти не по порядку. Без сети очередь сама оставляет последний список.
+    var stepsBusy by remember { mutableStateOf(setOf<Int>()) }
     fun saveSteps(t: Task, list: List<Step>, name: String, msg: String?) {
-        val allDone = list.isNotEmpty() && list.none { !it.done } && t.steps.any { !it.done }
-        act(name, t, stepsBody(list), stepsBody(t.steps), if (allDone) null else msg)
-        if (allDone) scope.launch {
-            val r = snackbar.showSnackbar("Все шаги сделаны: ${t.title}", actionLabel = "Закрыть дело", duration = SnackbarDuration.Long)
-            if (r == SnackbarResult.ActionPerformed) act("task.done", t, JSONObject().put("status", "done"), JSONObject().put("status", "open"), "Готово: ${t.title}")
-        }
+        if (t.id in stepsBusy) { scope.launch { snackbar.showSnackbar("Секунду — сохраняю шаги") }; return }
+        val allDone = name == "task.step_done" && list.isNotEmpty() && list.none { !it.done } && t.steps.any { !it.done }
+        stepsBusy = stepsBusy + t.id
+        act(name, t, stepsBody(list), stepsBody(t.steps), if (allDone) null else msg,
+            after = { _, _ ->
+                // Закрыть дело предлагаем, когда сервер принял последний шаг.
+                if (allDone) scope.launch {
+                    val r = snackbar.showSnackbar("Все шаги сделаны: ${t.title}", actionLabel = "Закрыть дело", duration = SnackbarDuration.Long)
+                    if (r == SnackbarResult.ActionPerformed) act("task.done", t, JSONObject().put("status", "done"), JSONObject().put("status", "open"), "Готово: ${t.title}")
+                }
+                null
+            },
+            onSettled = { stepsBusy = stepsBusy - t.id })
     }
 
     // Повторяющееся дело: сначала спросить, к чему применить (как в Google Календаре).
@@ -479,7 +495,10 @@ fun NowScreen(resumeTick: Int, snackbar: SnackbarHostState, labels: List<String>
 
     open?.let { (snap, group) ->
         // Лист показывает свежее дело из списка: после правки шагов он обновляется на месте.
-        val t = data?.groups?.flatMap { it.items }?.find { it.id == snap.id } ?: snap
+        // Дела в списке больше нет (закрыто, удалено) — лист закрывается.
+        val live = data?.groups?.flatMap { it.items }?.find { it.id == snap.id }
+        if (live == null && data != null) LaunchedEffect(snap.id) { open = null }
+        val t = live ?: snap
         ModalBottomSheet(
             onDismissRequest = { open = null },
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),

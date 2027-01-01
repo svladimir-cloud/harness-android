@@ -66,9 +66,20 @@ object Outbox {
     // Правка дела (готово, перенос, сфера, удаление). Возвращает id — для отмены.
     fun addPatch(context: Context, taskId: Int, body: JSONObject): String {
         val id = newKey()
-        synchronized(lock) { save(context, all(context) + Item(id, "patch", "", taskId, body.toString(), Instant.now().toString())) }
+        // Шаги — всегда весь список: новый заменяет ещё не отправленный (иначе шаги без номера
+        // ушли бы дважды и задвоились бы на сервере).
+        val onlySteps = { p: String -> runCatching { JSONObject(p).let { it.has("steps") && it.length() == 1 } }.getOrDefault(false) }
+        synchronized(lock) {
+            val keep = if (body.has("steps") && body.length() == 1) all(context).filterNot { it.kind == "patch" && it.taskId == taskId && onlySteps(it.payload) } else all(context)
+            save(context, keep + Item(id, "patch", "", taskId, body.toString(), Instant.now().toString()))
+        }
         SyncWorker.kick(context)
         return id
+    }
+
+    // Сервер принял весь список шагов дела — старые неотправленные списки больше не нужны.
+    fun dropSteps(context: Context, taskId: Int) = synchronized(lock) {
+        save(context, all(context).filterNot { it.kind == "patch" && it.taskId == taskId && runCatching { JSONObject(it.payload).let { b -> b.has("steps") && b.length() == 1 } }.getOrDefault(false) })
     }
 
     // Отменить ещё не отправленное (кнопка «Отменить» без сети).

@@ -68,6 +68,9 @@ class LocalEditTest {
         // Срок дела уже наступил — ожидание не прячет: дело по сроку.
         val due = LocalEdit.apply(withWaiting, 1, JSONObject().put("steps", steps), today)
         assertEquals(listOf(1), ids(due, "overdue"))
+        // Перенос ждущего дела на сегодня — срок важнее ожидания, дело уходит из «Жду».
+        val moved = LocalEdit.apply(r, 2, JSONObject().put("due", "2026-12-15"), today)
+        assertEquals(listOf(2), ids(moved, "today"))
         // Сервер без группы «Жду» — дело остаётся по сроку, не теряется.
         val old = LocalEdit.apply(now.replace("\"due\":\"2026-12-15\"", "\"due\":null"), 2, JSONObject().put("steps", steps), today)
         assertEquals(listOf(2), ids(old, "someday"))
