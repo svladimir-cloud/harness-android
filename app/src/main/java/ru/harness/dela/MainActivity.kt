@@ -262,7 +262,7 @@ fun NowScreen(resumeTick: Int, snackbar: SnackbarHostState, labels: List<String>
 
     // Действие с делом → сервер; без сети — в очередь и сразу на экран и в виджет.
     // after — сообщение по ответу сервера и свежему списку (null — обычное message).
-    fun act(name: String, t: Task, body: JSONObject, undoBody: JSONObject?, message: String?, after: ((Task, NowData?) -> String?)? = null, onSettled: (() -> Unit)? = null) {
+    fun act(name: String, t: Task, body: JSONObject, undoBody: JSONObject?, message: String?, onSettled: (() -> Unit)? = null, after: ((Task, NowData?) -> String?)? = null) {
         // Сразу на экран и в виджет (правка сохранённого списка, как без сети), сервер — следом.
         // «Это и следующие» / «все повторения» на месте не посчитать — их ждём от сервера.
         val original = Prefs.cachedNow(context)
