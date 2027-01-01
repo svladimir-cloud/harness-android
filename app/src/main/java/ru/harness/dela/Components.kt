@@ -147,6 +147,7 @@ fun taskMeta(t: Task, group: String, showSphere: Boolean = true): String = listO
     // У просроченного время — здесь, рядом с датой (крупно справа — только сегодня и вперёд).
     t.due?.let { if (it == LocalDate.now().toString()) null else ruDate(it) + (if (isOverdue(t) && t.time != null) ", ${t.time}" else "") },
     if (t.attachments > 0) "${t.attachments} влож." else null,
+    t.waitUntil?.let { "⏳ жду до ${ruDate(it)}" },
     if (t.unsorted) "не разобрано — проверьте сферу" else null
 ).joinToString(" · ")
 
@@ -189,6 +190,12 @@ fun TaskCard(
                 DoneCircle(SphereColors.of(t.sphere, t.sub), onDone)
                 Column(Modifier.weight(1f).padding(vertical = 12.dp, horizontal = 4.dp)) {
                     // ↻ — настоящий повтор (серия), ×N — просто N одинаковых открытых дел.
+                    // Дело с шагами: крупно — текущий шаг, мелко — само дело и «1 из 3».
+                    val step = t.step
+                    if (step != null) {
+                        Text(step.title, style = MaterialTheme.typography.bodyLarge, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                        Text("${t.title} · ${t.stepsDone} из ${t.steps.size}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    } else
                     Text(if (t.repeat != null) "↻ ${t.title}" else if (same > 1) "×$same ${t.title}" else t.title, style = MaterialTheme.typography.bodyLarge, maxLines = 3, overflow = TextOverflow.Ellipsis)
                     val meta = taskMeta(t, group, showSphere)
                     if (meta.isNotEmpty()) Text(

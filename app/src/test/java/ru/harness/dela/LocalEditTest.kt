@@ -51,4 +51,36 @@ class LocalEditTest {
     fun unknownTaskUnchanged() {
         assertEquals(now, LocalEdit.apply(now, 99, JSONObject().put("status", "done"), today))
     }
+
+    // Шаги: отметка меняет текущий шаг и счётчик; «жду до» уносит дело в «Жду», пока дата впереди.
+    @Test
+    fun stepsRegroupToWaiting() {
+        val withWaiting = now.replace("""{"key":"someday","title":"Без срока","items":[]}""", """{"key":"someday","title":"Без срока","items":[]},{"key":"waiting","title":"Жду","items":[]}""")
+        val steps = org.json.JSONArray()
+            .put(JSONObject().put("id", 1).put("title", "s1").put("status", "done"))
+            .put(JSONObject().put("id", 2).put("title", "s2").put("status", "open").put("waitUntil", "2026-12-20"))
+        val r = LocalEdit.apply(withWaiting.replace("\"due\":\"2026-12-15\"", "\"due\":null"), 2, JSONObject().put("steps", steps), today)
+        assertEquals(listOf(2), ids(r, "waiting"))
+        val t = NowData.parse(r).groups.first { it.key == "waiting" }.items[0]
+        assertEquals("s2", t.step?.title)
+        assertEquals(1, t.stepsDone)
+        assertEquals("2026-12-20", t.waitUntil)
+        // Срок дела уже наступил — ожидание не прячет: дело по сроку.
+        val due = LocalEdit.apply(withWaiting, 1, JSONObject().put("steps", steps), today)
+        assertEquals(listOf(1), ids(due, "overdue"))
+        // Сервер без группы «Жду» — дело остаётся по сроку, не теряется.
+        val old = LocalEdit.apply(now.replace("\"due\":\"2026-12-15\"", "\"due\":null"), 2, JSONObject().put("steps", steps), today)
+        assertEquals(listOf(2), ids(old, "someday"))
+    }
+
+    @Test
+    fun currentStepDone() {
+        val t = Task(1, "Дело", "Дом", null, "Дом", null, null, "", "open", false, 0,
+            steps = listOf(Step(1, "a", "done"), Step(0, "b"), Step(0, "c")))
+        val list = t.withCurrentStepDone()
+        assertEquals(listOf("done", "done", "open"), list.map { it.status })
+        val body = stepsBody(list).getJSONArray("steps")
+        assertTrue(body.getJSONObject(0).has("id"))
+        assertTrue(!body.getJSONObject(1).has("id"))
+    }
 }

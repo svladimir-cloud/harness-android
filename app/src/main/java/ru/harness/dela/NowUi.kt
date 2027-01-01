@@ -63,6 +63,17 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.graphics.Color
 import java.time.Instant
 import java.time.ZoneOffset
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextOverflow
 
 // Экран «Сейчас» (как в вебе): сверху плитки «Сегодня» и «Просроченное», ниже — все дела
 // плитками по сферам; нажатие на плитку раскрывает её дела. Данные и действия
@@ -149,19 +160,25 @@ fun NowContent(
             val todayStr = data.today
             val lists = listOf(
                 Triple("today", "Сегодня", all.filter { it.second.due == todayStr }.sortedBy { it.second.time ?: "99" }),
-                Triple("overdue", "Просроченное", all.filter { isOverdue(it.second) }.sortedWith(compareBy({ it.second.due }, { it.second.time ?: "99" })))
+                Triple("overdue", "Просроченное", all.filter { isOverdue(it.second) }.sortedWith(compareBy({ it.second.due }, { it.second.time ?: "99" }))),
+                // Ждут (шаг «жду до» позже сегодня) — свёрнуто, чтобы не мешали до своего дня.
+                Triple("waiting", "Жду", all.filter { it.second.waitUntil != null }.sortedBy { it.second.waitUntil })
             ).filter { it.third.isNotEmpty() }
             if (lists.isNotEmpty()) {
-                item(key = "lists") {
-                    Row(Modifier.fillMaxWidth().padding(top = 20.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        for ((key, name, list) in lists) {
-                            val on = key in opened
-                            SphereTile(name, list.size, list.first().second.title, on, Modifier.weight(1f), accent = if (key == "today") c.primary else c.error) {
-                                opened = if (on) opened - key else opened + key
-                                onGroup(key, !on)
+                lists.chunked(2).forEachIndexed { row, pair ->
+                    item(key = "lists-$row") {
+                        Row(Modifier.fillMaxWidth().padding(top = if (row == 0) 20.dp else 0.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            for ((key, name, list) in pair) {
+                                val on = key in opened
+                                val first = list.first().second
+                                SphereTile(name, list.size, first.step?.title ?: first.title, on, Modifier.weight(1f),
+                                    accent = when (key) { "today" -> c.primary; "overdue" -> c.error; else -> c.outline }) {
+                                    opened = if (on) opened - key else opened + key
+                                    onGroup(key, !on)
+                                }
                             }
+                            if (pair.size == 1) Spacer(Modifier.weight(1f))
                         }
-                        if (lists.size == 1) Spacer(Modifier.weight(1f))
                     }
                 }
                 for ((key, name, list) in lists) if (key in opened) {
@@ -251,7 +268,9 @@ fun TaskSheetContent(
     onText: (String?, String?) -> Unit = { _, _ -> },
     onToIdea: () -> Unit = {},
     initialTitle: String? = null,
-    onRepeat: (String?) -> Unit = {}
+    onRepeat: (String?) -> Unit = {},
+    // Новый список шагов, имя события статистики, сообщение.
+    onSteps: (List<Step>, String, String?) -> Unit = { _, _, _ -> }
 ) {
     val c = MaterialTheme.colorScheme
     val today = LocalDate.now()
@@ -308,6 +327,8 @@ fun TaskSheetContent(
             "Открыто $same ${if (same % 10 in 2..4 && (same % 100 < 12 || same % 100 > 14)) "одинаковых дела" else "одинаковых дел"} — выберите повтор, и они станут одной серией: в списках останутся пропущенные и ближайшее.",
             style = MaterialTheme.typography.bodyMedium, color = c.onSurfaceVariant, modifier = Modifier.padding(start = 16.dp, top = 6.dp, end = 8.dp)
         )
+        // Повторяющиеся дела пока без шагов (как на сервере).
+        if (t.repeat == null) StepsSection(t, onSteps)
         FlowRow(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             val options = listOf(
                 Triple("Сегодня", "today", today.toString()),
@@ -364,6 +385,136 @@ fun TaskSheetContent(
                 text = { TimePicker(state) }
             )
         }
+    }
+}
+
+// Шаги дела (как в вебе): по очереди; отметка, правка, удаление, добавление; у текущего шага —
+// «Жду до» (до этого дня дело не в «Сегодня» и не в просроченном) и напоминание в Telegram.
+@Composable
+fun StepsSection(t: Task, onSteps: (List<Step>, String, String?) -> Unit) {
+    val c = MaterialTheme.colorScheme
+    val color = SphereColors.of(t.sphere, t.sub)
+    var editing by remember(t.id) { mutableStateOf<Int?>(null) }
+    var draft by remember(t.id) { mutableStateOf("") }
+    var adding by remember(t.id) { mutableStateOf("") }
+    var picker by remember(t.id) { mutableStateOf<String?>(null) }
+    var remindDay by remember(t.id) { mutableStateOf<String?>(null) }
+    val cur = t.step
+    fun save(list: List<Step>, name: String, msg: String?) = onSteps(list, name, msg)
+    SectionTitle(if (t.steps.isEmpty()) "Шаги" else "Шаги · ${t.stepsDone} из ${t.steps.size}")
+    val curIdx = t.steps.indexOfFirst { !it.done }
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        t.steps.forEachIndexed { i, s ->
+            val isCur = i == curIdx
+            Surface(shape = segmentShape(i, t.steps.size), color = if (isCur) sphereTint(t.sphere, t.sub, 0.14f) else cardColor(), modifier = Modifier.fillMaxWidth()) {
+                Column {
+                    Row(Modifier.heightIn(min = 52.dp).padding(end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Box(
+                            Modifier.size(48.dp).clip(CircleShape).clickable(role = Role.Checkbox) {
+                                val list = t.steps.mapIndexed { j, x -> if (j == i) x.copy(status = if (x.done) "open" else "done") else x }
+                                val left = list.count { !it.done }
+                                save(list, "task.step_done", when {
+                                    s.done -> "Шаг снова не сделан"
+                                    left == 0 -> null
+                                    else -> list.firstOrNull { !it.done }?.let { "Шаг сделан. Дальше: ${it.title}" } ?: "Шаг сделан"
+                                })
+                            },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Box(Modifier.size(20.dp).border(2.dp, color, CircleShape).then(if (s.done) Modifier.background(color, CircleShape) else Modifier))
+                        }
+                        if (editing == i) {
+                            TextField(
+                                value = draft, onValueChange = { draft = it.replace("\n", " ") }, singleLine = true,
+                                modifier = Modifier.weight(1f),
+                                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                                keyboardActions = KeyboardActions(onDone = {
+                                    val v = draft.trim(); editing = null
+                                    if (v.isNotEmpty() && v != s.title) save(t.steps.mapIndexed { j, x -> if (j == i) x.copy(title = v) else x }, "task.step_title", "Шаг сохранён")
+                                }),
+                                colors = TextFieldDefaults.colors(focusedContainerColor = Color.Transparent, unfocusedContainerColor = Color.Transparent)
+                            )
+                        } else Text(
+                            s.title, style = MaterialTheme.typography.bodyLarge, maxLines = 3, overflow = TextOverflow.Ellipsis,
+                            textDecoration = if (s.done) TextDecoration.LineThrough else null,
+                            color = if (s.done) c.onSurfaceVariant else c.onSurface,
+                            modifier = Modifier.weight(1f).clickable { editing = i; draft = s.title }.padding(vertical = 10.dp)
+                        )
+                        IconButton(onClick = { save(t.steps.filterIndexed { j, _ -> j != i }, "task.step_del", "Шаг убран") }, modifier = Modifier.size(48.dp)) {
+                            Icon(Icons.Filled.Close, "Убрать шаг", Modifier.size(18.dp), tint = c.onSurfaceVariant)
+                        }
+                    }
+                    if (isCur) {
+                        StepProp("⏳ Жду до", s.waitUntil?.let { ruDate(it) } ?: "не жду", onClick = { picker = "wait" },
+                            onClear = s.waitUntil?.let { { save(t.steps.mapIndexed { j, x -> if (j == i) x.copy(waitUntil = null) else x }, "task.step_wait", "Больше не ждём") } })
+                        StepProp("🔔 Напомнить", s.remindAt?.let { r -> "${ruDate(r.substringBefore("T"))}, ${r.substringAfter("T")}" } ?: "нет", onClick = { picker = "remindDay" },
+                            onClear = s.remindAt?.let { { save(t.steps.mapIndexed { j, x -> if (j == i) x.copy(remindAt = null) else x }, "task.step_remind", "Без напоминания") } })
+                    }
+                }
+            }
+        }
+        TextField(
+            value = adding, onValueChange = { adding = it.replace("\n", " ") }, singleLine = true,
+            placeholder = { Text(if (t.steps.isEmpty()) "+ Разбить на шаги: первый шаг" else "+ Следующий шаг") },
+            modifier = Modifier.fillMaxWidth().padding(top = 4.dp), shape = RoundedCornerShape(16.dp),
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+            keyboardActions = KeyboardActions(onDone = {
+                val v = adding.trim()
+                if (v.isNotEmpty()) { adding = ""; save(t.steps + Step(0, v), "task.step_add", null) }
+            }),
+            colors = TextFieldDefaults.colors(
+                focusedContainerColor = cardColor(), unfocusedContainerColor = cardColor(),
+                focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent
+            )
+        )
+    }
+    val today = LocalDate.now()
+    fun setCur(f: (Step) -> Step, name: String, msg: String) {
+        val idx = t.steps.indexOfFirst { !it.done }; if (idx < 0) return
+        save(t.steps.mapIndexed { j, x -> if (j == idx) f(x) else x }, name, msg)
+    }
+    when (picker) {
+        "wait", "remindDay" -> {
+            val start = (if (picker == "wait") cur?.waitUntil else cur?.remindAt?.substringBefore("T")) ?: today.plusDays(1).toString()
+            val state = rememberDatePickerState(initialSelectedDateMillis = LocalDate.parse(start).atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli())
+            DatePickerDialog(
+                onDismissRequest = { picker = null },
+                confirmButton = {
+                    TextButton(onClick = {
+                        val d = state.selectedDateMillis?.let { ms -> Instant.ofEpochMilli(ms).atZone(ZoneOffset.UTC).toLocalDate().toString() }
+                        if (d == null) { picker = null; return@TextButton }
+                        if (picker == "wait") { picker = null; setCur({ it.copy(waitUntil = d) }, "task.step_wait", "Жду до ${ruDate(d)}") }
+                        else { remindDay = d; picker = "remindTime" }
+                    }) { Text(if (picker == "wait") "Поставить" else "Дальше") }
+                },
+                dismissButton = { TextButton(onClick = { picker = null }) { Text("Отмена") } }
+            ) { DatePicker(state) }
+        }
+        "remindTime" -> {
+            val (h, m) = (cur?.remindAt?.substringAfter("T") ?: "10:00").split(":").map { it.toInt() }
+            val state = rememberTimePickerState(initialHour = h, initialMinute = m, is24Hour = true)
+            AlertDialog(
+                onDismissRequest = { picker = null },
+                confirmButton = {
+                    TextButton(onClick = {
+                        picker = null
+                        val d = remindDay ?: today.toString()
+                        setCur({ it.copy(remindAt = "${d}T%02d:%02d".format(state.hour, state.minute)) }, "task.step_remind", "Напомню о шаге")
+                    }) { Text("Поставить") }
+                },
+                dismissButton = { TextButton(onClick = { picker = null }) { Text("Отмена") } },
+                text = { TimePicker(state) }
+            )
+        }
+    }
+}
+
+@Composable
+private fun StepProp(label: String, value: String, onClick: () -> Unit, onClear: (() -> Unit)?) {
+    Row(Modifier.fillMaxWidth().clickable(onClick = onClick).heightIn(min = 44.dp).padding(start = 48.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.width(120.dp))
+        Text(value, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+        if (onClear != null) IconButton(onClick = onClear, modifier = Modifier.size(44.dp)) { Icon(Icons.Filled.Close, "Убрать", Modifier.size(18.dp)) }
     }
 }
 

@@ -335,6 +335,17 @@ fun NowScreen(resumeTick: Int, snackbar: SnackbarHostState, labels: List<String>
         }
     }
 
+    // Шаги — весь список (сервер: PATCH {steps}); отмена возвращает прежний список.
+    // Последний шаг сделан — предложить закрыть дело, само дело не закрывается.
+    fun saveSteps(t: Task, list: List<Step>, name: String, msg: String?) {
+        val allDone = list.isNotEmpty() && list.none { !it.done } && t.steps.any { !it.done }
+        act(name, t, stepsBody(list), stepsBody(t.steps), if (allDone) null else msg)
+        if (allDone) scope.launch {
+            val r = snackbar.showSnackbar("Все шаги сделаны: ${t.title}", actionLabel = "Закрыть дело", duration = SnackbarDuration.Long)
+            if (r == SnackbarResult.ActionPerformed) act("task.done", t, JSONObject().put("status", "done"), JSONObject().put("status", "open"), "Готово: ${t.title}")
+        }
+    }
+
     // Повторяющееся дело: сначала спросить, к чему применить (как в Google Календаре).
     var openEvent by remember { mutableStateOf<Event?>(null) }
     val uriHandler = androidx.compose.ui.platform.LocalUriHandler.current
@@ -369,7 +380,12 @@ fun NowScreen(resumeTick: Int, snackbar: SnackbarHostState, labels: List<String>
         onTile = { opened -> Usage.log(context, "now.tile", "open" to opened) },
         // У повтора следующее дело обычно через неделю или месяц, вне «Сегодня» — говорим, где оно.
         onDone = { t ->
-            act("task.done", t, JSONObject().put("status", "done"), JSONObject().put("status", "open"), "Готово: ${t.title}") { _, d ->
+            // У дела с шагами кружок отмечает текущий шаг.
+            val step = t.step
+            if (step != null) {
+                val list = t.withCurrentStepDone()
+                saveSteps(t, list, "task.step_done", list.firstOrNull { !it.done }?.let { "Шаг сделан. Дальше: ${it.title}" } ?: "Шаг сделан")
+            } else act("task.done", t, JSONObject().put("status", "done"), JSONObject().put("status", "open"), "Готово: ${t.title}") { _, d ->
                 t.series?.let { s -> d?.let { nextInSeries(it, s, t.id) } }?.let { n -> "Готово. Следующее — ${ruDate(n.due!!)}, в «${n.label}»" }
             }
         },
@@ -461,7 +477,9 @@ fun NowScreen(resumeTick: Int, snackbar: SnackbarHostState, labels: List<String>
 
     scopeAsk?.let { (kind, go) -> ScopeDialog(kind) { s -> scopeAsk = null; s?.let(go) } }
 
-    open?.let { (t, group) ->
+    open?.let { (snap, group) ->
+        // Лист показывает свежее дело из списка: после правки шагов он обновляется на месте.
+        val t = data?.groups?.flatMap { it.items }?.find { it.id == snap.id } ?: snap
         ModalBottomSheet(
             onDismissRequest = { open = null },
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
@@ -470,7 +488,8 @@ fun NowScreen(resumeTick: Int, snackbar: SnackbarHostState, labels: List<String>
             Column(Modifier.padding(start = 20.dp, end = 20.dp, bottom = 20.dp)) {
                 TaskSheetContent(
                     t, group, Prefs.recentSpheres(context), labels,
-                    onDone = { open = null; actions.onDone(t) },
+                    onDone = { open = null; actions.onDone(t.copy(step = null)) },
+                    onSteps = { list, name, msg -> saveSteps(t, list, name, msg) },
                     onMove = { to, due -> open = null; actions.onMove(t, group, to, due) },
                     onSphere = { l -> open = null; actions.onSphere(t, l) },
                     onDelete = { open = null; actions.onDelete(t) },

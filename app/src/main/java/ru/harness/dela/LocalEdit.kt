@@ -35,14 +35,18 @@ object LocalEdit {
         if (body.has("notes")) t.put("notes", body.getString("notes"))
         if (body.has("due")) t.put("due", if (body.isNull("due")) JSONObject.NULL else body.getString("due"))
         if (body.has("time")) t.put("time", if (body.isNull("time")) JSONObject.NULL else body.getString("time"))
+        if (body.has("steps")) applySteps(t, body.getJSONArray("steps"), today)
         if (body.has("sphere")) {
             val label = body.getString("sphere")
             t.put("sphere", label).put("label", label).put("sub", JSONObject.NULL)
         }
+        // «Жду» — если сервер уже знает эту группу; иначе — по сроку, как раньше.
         val key = groupOf(t, today)
+        val keys = (0 until groups.length()).map { groups.getJSONObject(it).optString("key") }
+        val target = if (key in keys) key else groupOf(t.put("waitUntil", JSONObject.NULL), today)
         for (g in 0 until groups.length()) {
             val grp = groups.getJSONObject(g)
-            if (grp.optString("key") == key) {
+            if (grp.optString("key") == target) {
                 grp.getJSONArray("items").put(t)
                 break
             }
@@ -50,8 +54,26 @@ object LocalEdit {
         return o.toString()
     }
 
+    // Шаги — как на сервере: текущий — первый несделанный; «жду до» — у текущего шага, если дата
+    // позже сегодня и срок самого дела ещё не наступил.
+    fun applySteps(t: JSONObject, steps: JSONArray, today: LocalDate) {
+        t.put("steps", JSONArray(steps.toString()))
+        var cur: JSONObject? = null
+        var done = 0
+        for (i in 0 until steps.length()) {
+            val s = steps.getJSONObject(i)
+            if (s.optString("status") == "done") done++ else if (cur == null) cur = s
+        }
+        t.put("step", cur ?: JSONObject.NULL).put("stepsDone", done)
+        val wait = cur?.optStringOrNull("waitUntil")?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+        val due = t.optStringOrNull("due")?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+        val waiting = wait != null && wait.isAfter(today) && (due == null || due.isAfter(today))
+        t.put("waitUntil", if (waiting) wait.toString() else JSONObject.NULL)
+    }
+
     fun groupOf(t: JSONObject, today: LocalDate): String {
         if (t.optString("sphere") == WIFE) return "wife"
+        if (t.optStringOrNull("waitUntil") != null) return "waiting"
         val due = t.optStringOrNull("due")?.let { runCatching { LocalDate.parse(it) }.getOrNull() } ?: return "someday"
         return when {
             due.isBefore(today) -> "overdue"
