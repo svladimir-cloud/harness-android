@@ -52,6 +52,7 @@ import ru.harness.dela.CaptureActivity
 import ru.harness.dela.MainActivity
 import ru.harness.dela.NowData
 import ru.harness.dela.Prefs
+import ru.harness.dela.stepsBody
 import ru.harness.dela.R
 import ru.harness.dela.SphereColors
 import ru.harness.dela.Task
@@ -170,8 +171,9 @@ private fun WidgetTask(t: Task, group: String) {
                 )
             }
             Column(modifier = GlanceModifier.defaultWeight().padding(vertical = 8.dp).clickable(actionStartActivity<MainActivity>())) {
-                Text(t.title, style = TextStyle(color = c.onSurface, fontSize = 14.sp), maxLines = 2)
-                Text(meta, style = TextStyle(color = if (group == "overdue") c.error else c.onSurfaceVariant, fontSize = 12.sp), maxLines = 1)
+                // Дело с шагами — крупно текущий шаг, в подписи — само дело.
+                Text(t.step?.title ?: t.title, style = TextStyle(color = c.onSurface, fontSize = 14.sp), maxLines = 2)
+                Text(if (t.step != null) "${t.title} · ${t.stepsDone} из ${t.steps.size} · $meta" else meta, style = TextStyle(color = if (group == "overdue") c.error else c.onSurfaceVariant, fontSize = 12.sp), maxLines = 1)
             }
             t.time?.let { Text(it, style = TextStyle(color = c.primary, fontSize = 13.sp, fontWeight = FontWeight.Bold)) }
         }
@@ -195,8 +197,15 @@ class DoneAction : ActionCallback {
     override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
         val id = parameters[taskId] ?: return
         try {
-            Api(context).setStatus(id, "done")
-            Usage.log(context, "task.done", "source" to "widget")
+            // У дела с шагами кольцо отмечает текущий шаг, а не всё дело (данные — из кэша «Сейчас»).
+            val t = Prefs.cachedNow(context)?.let { runCatching { NowData.parse(it) }.getOrNull() }
+                ?.groups?.flatMap { it.items }?.find { it.id == id }
+            val step = t?.step
+            // Шаг ещё без номера (ждёт отправки из приложения) — кольцо шаг не отмечает; отметить — в приложении.
+            if (t != null && step != null && t.steps.any { it.id == 0 }) { NowWidget().updateAll(context); return }
+            if (t != null && step != null) Api(context).patchRaw(id, stepsBody(t.withCurrentStepDone()))
+            else Api(context).setStatus(id, "done")
+            Usage.log(context, if (step != null) "task.step_done" else "task.done", "source" to "widget")
             Api(context).nowRaw()
         } catch (e: Exception) {
             Usage.log(context, "error.widget_done")

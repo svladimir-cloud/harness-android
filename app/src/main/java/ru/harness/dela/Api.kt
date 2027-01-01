@@ -10,6 +10,36 @@ import java.net.URL
 
 // Модели — ровно то, что отдаёт infra/tasks-api/api.mjs.
 
+// Шаг большого дела (шаги идут по очереди: текущий — первый несделанный). id 0 — ещё не сохранён.
+data class Step(
+    val id: Int,
+    val title: String,
+    val status: String = "open",
+    val due: String? = null,
+    val time: String? = null,
+    val remindAt: String? = null,
+    val waitUntil: String? = null
+) {
+    val done: Boolean get() = status == "done"
+
+    fun toJson(): JSONObject = JSONObject().apply {
+        if (id > 0) put("id", id)
+        put("title", title).put("status", status)
+        put("due", due ?: JSONObject.NULL).put("time", time ?: JSONObject.NULL)
+        put("remindAt", remindAt ?: JSONObject.NULL).put("waitUntil", waitUntil ?: JSONObject.NULL)
+    }
+
+    companion object {
+        fun from(o: JSONObject) = Step(
+            o.optInt("id"), o.optString("title"), o.optString("status", "open"),
+            o.optStringOrNull("due"), o.optStringOrNull("time"), o.optStringOrNull("remindAt"), o.optStringOrNull("waitUntil")
+        )
+    }
+}
+
+// Тело PATCH со всем списком шагов (сервер: steps — весь список).
+fun stepsBody(steps: List<Step>): JSONObject = JSONObject().put("steps", JSONArray().apply { steps.forEach { put(it.toJson()) } })
+
 data class Task(
     val id: Int,
     val title: String,
@@ -27,8 +57,19 @@ data class Task(
     // Номер серии повтора: у всех повторений одной серии он общий.
     val series: Int? = null,
     // Когда сделано (ISO-время сервера) — у сделанных дел.
-    val doneAt: String? = null
+    val doneAt: String? = null,
+    // Шаги, текущий шаг (первый несделанный) и «жду до» (если дело ждёт).
+    val steps: List<Step> = emptyList(),
+    val step: Step? = null,
+    val stepsDone: Int = 0,
+    val waitUntil: String? = null
 ) {
+    // Текущий шаг (первый несделанный) отмечен сделанным — новый список шагов.
+    fun withCurrentStepDone(): List<Step> {
+        val i = steps.indexOfFirst { !it.done }
+        return steps.mapIndexed { j, s -> if (j == i) s.copy(status = "done") else s }
+    }
+
     // Запись, которую сервер не разобрал сам (дело с пометкой в заметке).
     val unsorted: Boolean get() = notes.startsWith("Не разобрано автоматически")
 
@@ -47,7 +88,11 @@ data class Task(
             attachments = o.optInt("attachments"),
             repeat = o.optStringOrNull("repeat"),
             series = if (o.isNull("series")) null else o.optInt("series").takeIf { it > 0 },
-            doneAt = o.optStringOrNull("doneAt")
+            doneAt = o.optStringOrNull("doneAt"),
+            steps = (o.optJSONArray("steps") ?: JSONArray()).map { Step.from(it) },
+            step = o.optJSONObject("step")?.let { Step.from(it) },
+            stepsDone = o.optInt("stepsDone"),
+            waitUntil = o.optStringOrNull("waitUntil")
         )
     }
 }

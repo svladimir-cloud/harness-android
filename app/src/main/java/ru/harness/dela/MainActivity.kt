@@ -262,7 +262,7 @@ fun NowScreen(resumeTick: Int, snackbar: SnackbarHostState, labels: List<String>
 
     // Действие с делом → сервер; без сети — в очередь и сразу на экран и в виджет.
     // after — сообщение по ответу сервера и свежему списку (null — обычное message).
-    fun act(name: String, t: Task, body: JSONObject, undoBody: JSONObject?, message: String?, after: ((Task, NowData?) -> String?)? = null) {
+    fun act(name: String, t: Task, body: JSONObject, undoBody: JSONObject?, message: String?, onSettled: (() -> Unit)? = null, after: ((Task, NowData?) -> String?)? = null) {
         // Сразу на экран и в виджет (правка сохранённого списка, как без сети), сервер — следом.
         // «Это и следующие» / «все повторения» на месте не посчитать — их ждём от сервера.
         val original = Prefs.cachedNow(context)
@@ -274,13 +274,23 @@ fun NowScreen(resumeTick: Int, snackbar: SnackbarHostState, labels: List<String>
         }
         scope.launch {
             var patched = false
+            // onSettled — ровно один раз, иначе повторный вызов снял бы метку у более новой правки.
+            var settled = false
+            fun settle() { if (!settled) { settled = true; onSettled?.invoke() } }
             try {
                 val res = api.patchRaw(t.id, body)
                 patched = true
+                if (body.has("steps")) {
+                    Outbox.dropSteps(context, t.id)
+                    // Шаги с номерами сервера — сразу в кэш: если загрузка списка сорвётся, следующая
+                    // правка не отправит шаги без номера ещё раз.
+                    Prefs.cachedNow(context)?.let { c -> Prefs.cacheNow(context, LocalEdit.apply(c, t.id, stepsBody(res.steps))) }
+                }
                 Usage.log(context, name, "source" to "app")
                 pending = Outbox.pendingCaptures(context)
                 if (Outbox.all(context).isNotEmpty()) SyncWorker.kick(context)
                 load(quiet = true)
+                settle()
                 RefreshWorker.refreshNow(context)
                 val message = after?.invoke(res, data) ?: message
                 if (message != null) {
@@ -298,8 +308,10 @@ fun NowScreen(resumeTick: Int, snackbar: SnackbarHostState, labels: List<String>
                 }
             } catch (e: kotlinx.coroutines.CancellationException) {
                 // Экран закрыли (другая вкладка) — правка уже ушла или уйдёт; список не откатываем.
+                settle()
                 throw e
             } catch (e: Exception) {
+                settle()
                 if (patched) {
                     // Сервер правку принял, не удалось потом (отмена и т. п.) — только свежий список.
                     reload(quiet = true)
@@ -328,11 +340,45 @@ fun NowScreen(resumeTick: Int, snackbar: SnackbarHostState, labels: List<String>
                         Prefs.cacheNow(context, before)
                         data = NowData.parse(before)
                         RefreshWorker.refreshWidget(context)
+                        // Шаги: отменённый список мог заменить прежний неотправленный — вернуть прежний.
+                        if (body.has("steps") && undoBody != null) Outbox.addPatch(context, t.id, undoBody)
                     } else if (undoBody != null) Outbox.addPatch(context, t.id, undoBody)
                     Usage.log(context, "$name.undo")
                 }
             }
         }
+    }
+
+    // Шаги — весь список (сервер: PATCH {steps}); отмена возвращает прежний список.
+    // Последний шаг сделан — предложить закрыть дело, само дело не закрывается.
+    // Пока список шагов дела уходит на сервер, следующая правка ждёт: иначе шаг без номера ушёл бы
+    // дважды, а списки могли бы прийти не по порядку. Без сети очередь сама оставляет последний список.
+    var stepsBusy by remember { mutableStateOf(setOf<Int>()) }
+    fun saveSteps(t: Task, list: List<Step>, name: String, msg: String?): Boolean {
+        if (t.id in stepsBusy) { scope.launch { snackbar.showSnackbar("Секунду — сохраняю шаги") }; return false }
+        // В очереди уже лежит список шагов этого дела (был без сети) — новый тоже в очередь: она
+        // оставит последний, и шаги дела уходят на сервер одним путём, без задвоений.
+        if (Outbox.hasSteps(context, t.id)) {
+            Outbox.addPatch(context, t.id, stepsBody(list))
+            Prefs.cachedNow(context)?.let { c -> LocalEdit.apply(c, t.id, stepsBody(list)).also { Prefs.cacheNow(context, it); data = NowData.parse(it) } }
+            RefreshWorker.refreshWidget(context)
+            Usage.log(context, name, "source" to "app", "queued" to true)
+            scope.launch { snackbar.showSnackbar("${msg ?: "Сохранено"} · отправлю вместе с прежними правками") }
+            return true
+        }
+        val allDone = name == "task.step_done" && list.isNotEmpty() && list.none { !it.done } && t.steps.any { !it.done }
+        stepsBusy = stepsBusy + t.id
+        act(name, t, stepsBody(list), stepsBody(t.steps), if (allDone) null else msg,
+            after = { _, _ ->
+                // Закрыть дело предлагаем, когда сервер принял последний шаг.
+                if (allDone) scope.launch {
+                    val r = snackbar.showSnackbar("Все шаги сделаны: ${t.title}", actionLabel = "Закрыть дело", duration = SnackbarDuration.Long)
+                    if (r == SnackbarResult.ActionPerformed) act("task.done", t, JSONObject().put("status", "done"), JSONObject().put("status", "open"), "Готово: ${t.title}")
+                }
+                null
+            },
+            onSettled = { stepsBusy = stepsBusy - t.id })
+        return true
     }
 
     // Повторяющееся дело: сначала спросить, к чему применить (как в Google Календаре).
@@ -369,7 +415,12 @@ fun NowScreen(resumeTick: Int, snackbar: SnackbarHostState, labels: List<String>
         onTile = { opened -> Usage.log(context, "now.tile", "open" to opened) },
         // У повтора следующее дело обычно через неделю или месяц, вне «Сегодня» — говорим, где оно.
         onDone = { t ->
-            act("task.done", t, JSONObject().put("status", "done"), JSONObject().put("status", "open"), "Готово: ${t.title}") { _, d ->
+            // У дела с шагами кружок отмечает текущий шаг.
+            val step = t.step
+            if (step != null) {
+                val list = t.withCurrentStepDone()
+                saveSteps(t, list, "task.step_done", list.firstOrNull { !it.done }?.let { "Шаг сделан. Дальше: ${it.title}" } ?: "Шаг сделан")
+            } else act("task.done", t, JSONObject().put("status", "done"), JSONObject().put("status", "open"), "Готово: ${t.title}") { _, d ->
                 t.series?.let { s -> d?.let { nextInSeries(it, s, t.id) } }?.let { n -> "Готово. Следующее — ${ruDate(n.due!!)}, в «${n.label}»" }
             }
         },
@@ -461,7 +512,12 @@ fun NowScreen(resumeTick: Int, snackbar: SnackbarHostState, labels: List<String>
 
     scopeAsk?.let { (kind, go) -> ScopeDialog(kind) { s -> scopeAsk = null; s?.let(go) } }
 
-    open?.let { (t, group) ->
+    open?.let { (snap, group) ->
+        // Лист показывает свежее дело из списка: после правки шагов он обновляется на месте.
+        // Дела в списке больше нет (закрыто, удалено) — лист закрывается.
+        val live = data?.groups?.flatMap { it.items }?.find { it.id == snap.id }
+        if (live == null && data != null) LaunchedEffect(snap.id) { open = null }
+        val t = live ?: snap
         ModalBottomSheet(
             onDismissRequest = { open = null },
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
@@ -470,7 +526,8 @@ fun NowScreen(resumeTick: Int, snackbar: SnackbarHostState, labels: List<String>
             Column(Modifier.padding(start = 20.dp, end = 20.dp, bottom = 20.dp)) {
                 TaskSheetContent(
                     t, group, Prefs.recentSpheres(context), labels,
-                    onDone = { open = null; actions.onDone(t) },
+                    onDone = { open = null; actions.onDone(t.copy(step = null)) },
+                    onSteps = { list, name, msg -> saveSteps(t, list, name, msg) },
                     onMove = { to, due -> open = null; actions.onMove(t, group, to, due) },
                     onSphere = { l -> open = null; actions.onSphere(t, l) },
                     onDelete = { open = null; actions.onDelete(t) },
