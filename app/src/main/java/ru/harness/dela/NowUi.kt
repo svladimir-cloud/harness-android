@@ -270,7 +270,11 @@ fun TaskSheetContent(
     initialTitle: String? = null,
     onRepeat: (String?) -> Unit = {},
     // Новый список шагов, имя события статистики, сообщение.
-    onSteps: (List<Step>, String, String?) -> Boolean = { _, _, _ -> true }
+    onSteps: (List<Step>, String, String?) -> Boolean = { _, _, _ -> true },
+    // «Разбить на шаги»: состояние предложения модели и действия (сеть — снаружи).
+    breakdown: Breakdown? = null,
+    onBreakdown: () -> Unit = {},
+    onBreakdownClose: () -> Unit = {}
 ) {
     val c = MaterialTheme.colorScheme
     val today = LocalDate.now()
@@ -328,7 +332,10 @@ fun TaskSheetContent(
             style = MaterialTheme.typography.bodyMedium, color = c.onSurfaceVariant, modifier = Modifier.padding(start = 16.dp, top = 6.dp, end = 8.dp)
         )
         // Повторяющиеся дела пока без шагов (как на сервере).
-        if (t.repeat == null && t.series == null) StepsSection(t, onSteps)
+        if (t.repeat == null && t.series == null) {
+            StepsSection(t, onSteps)
+            BreakdownBlock(breakdown, onBreakdown, onBreakdownClose) { add -> if (add.isEmpty()) onBreakdownClose() else if (onSteps(t.steps + add.map { Step(0, it) }, "task.breakdown_save", "Шагов добавлено: ${add.size}")) onBreakdownClose() }
+        }
         FlowRow(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             val options = listOf(
                 Triple("Сегодня", "today", today.toString()),
@@ -516,6 +523,56 @@ fun StepsSection(t: Task, onSteps: (List<Step>, String, String?) -> Boolean) {
                 dismissButton = { TextButton(onClick = { picker = null }) { Text("Отмена") } },
                 text = { TimePicker(state) }
             )
+        }
+    }
+}
+
+// Предложение модели: загрузка, ошибка или список шагов, которые можно поправить.
+data class Breakdown(val loading: Boolean = false, val steps: List<String> = emptyList(), val error: String? = null)
+
+@Composable
+fun BreakdownBlock(b: Breakdown?, onAsk: () -> Unit, onClose: () -> Unit, onSave: (List<String>) -> Unit) {
+    val c = MaterialTheme.colorScheme
+    if (b == null) {
+        FilledTonalButton(onClick = onAsk, modifier = Modifier.padding(top = 8.dp).heightIn(min = 48.dp)) { Text("✨ Разбить на шаги") }
+        return
+    }
+    Surface(shape = RoundedCornerShape(20.dp), color = c.primaryContainer.copy(alpha = 0.45f), modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
+        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            when {
+                b.loading -> Row(verticalAlignment = Alignment.CenterVertically) {
+                    androidx.compose.material3.CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                    Spacer(Modifier.width(12.dp))
+                    Text("Думаю над шагами…", style = MaterialTheme.typography.bodyMedium)
+                }
+                b.error != null -> {
+                    Text(b.error, style = MaterialTheme.typography.bodyMedium, color = c.error)
+                    Row {
+                        FilledTonalButton(onClick = onAsk, modifier = Modifier.heightIn(min = 48.dp)) { Text("Ещё раз") }
+                        Spacer(Modifier.width(8.dp))
+                        TextButton(onClick = onClose, modifier = Modifier.heightIn(min = 48.dp)) { Text("Закрыть") }
+                    }
+                }
+                else -> {
+                    var drafts by remember(b.steps) { mutableStateOf(b.steps) }
+                    Text("Предложение — поправьте, лишнее сотрите:", style = MaterialTheme.typography.bodyMedium, color = c.onSurfaceVariant)
+                    drafts.forEachIndexed { i, v ->
+                        TextField(
+                            value = v, onValueChange = { nv -> drafts = drafts.toMutableList().also { it[i] = nv.replace("\n", " ") } },
+                            singleLine = true, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp),
+                            colors = TextFieldDefaults.colors(
+                                focusedContainerColor = cardColor(), unfocusedContainerColor = cardColor(),
+                                focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent
+                            )
+                        )
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Button(onClick = { onSave(drafts.map { it.trim() }.filter { it.isNotEmpty() }) }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Сохранить шаги") }
+                        Spacer(Modifier.width(8.dp))
+                        TextButton(onClick = onClose, modifier = Modifier.heightIn(min = 48.dp)) { Text("Отмена") }
+                    }
+                }
+            }
         }
     }
 }

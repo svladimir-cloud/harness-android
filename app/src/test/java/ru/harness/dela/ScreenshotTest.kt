@@ -200,6 +200,17 @@ class ScreenshotTest {
         val t = stepsDay().groups.last().items[0]
         overScrim({ now() }) { BottomSheetSurface { TaskSheetContent(t, "waiting", recent, labels, {}, { _, _ -> }, {}, {}) } }
     }
+    @Test fun task_sheet_breakdown() = shot("02e-task-sheet-breakdown") {
+        val t = task(41, "Подготовить поход", "Личное")
+        overScrim({ now() }) { BottomSheetSurface { TaskSheetContent(t, "someday", recent, labels, {}, { _, _ -> }, {}, {},
+            breakdown = Breakdown(steps = listOf("Выбрать маршрут на карте", "Собрать список вещей", "Купить продукты"))) } }
+    }
+    @Test fun task_sheet_breakdown_loading() = shot("02f-task-sheet-breakdown-loading") {
+        overScrim({ now() }) { BottomSheetSurface { TaskSheetContent(task(41, "Подготовить поход", "Личное"), "someday", recent, labels, {}, { _, _ -> }, {}, {}, breakdown = Breakdown(loading = true)) } }
+    }
+    @Test fun task_sheet_breakdown_error() = shot("02g-task-sheet-breakdown-error") {
+        overScrim({ now() }) { BottomSheetSurface { TaskSheetContent(task(41, "Подготовить поход", "Личное"), "someday", recent, labels, {}, { _, _ -> }, {}, {}, breakdown = Breakdown(error = "Модель недоступна — напишите шаги сами")) } }
+    }
     @Test fun idea_sheet() = shot("05d-idea-sheet") {
         overScrim({ frame(2) { IdeasContent(ideas, "", {}, null, {}, {}) } }) { BottomSheetSurface { IdeaSheetContent(ideas[0], recent, labels, {}, {}, {}, {}) } }
     }

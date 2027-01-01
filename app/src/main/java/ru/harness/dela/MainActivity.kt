@@ -354,6 +354,26 @@ fun NowScreen(resumeTick: Int, snackbar: SnackbarHostState, labels: List<String>
     // Пока список шагов дела уходит на сервер, следующая правка ждёт: иначе шаг без номера ушёл бы
     // дважды, а списки могли бы прийти не по порядку. Без сети очередь сама оставляет последний список.
     var stepsBusy by remember { mutableStateOf(setOf<Int>()) }
+    // «Разбить на шаги»: предложение модели для открытого дела (номер дела → состояние).
+    var breakdown by remember { mutableStateOf<Pair<Int, Breakdown>?>(null) }
+    // Номер запроса: ответ на старый запрос (лист закрыли и открыли снова) не показывается.
+    var breakdownGen by remember { mutableIntStateOf(0) }
+    fun askBreakdown(t: Task) {
+        val gen = ++breakdownGen
+        breakdown = t.id to Breakdown(loading = true)
+        Usage.log(context, "task.breakdown")
+        scope.launch {
+            val b = try {
+                val list = api.breakdown(t.id)
+                if (list.isEmpty()) Breakdown(error = "Модель ничего не предложила — напишите шаги сами") else Breakdown(steps = list)
+            } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+            catch (e: Exception) {
+                val offline = Outbox.isOffline(e) && !(e is ApiException && e.status > 0)
+                Breakdown(error = if (offline) "Нет сети — предложить шаги можно только с сетью" else (e.message?.replaceFirstChar { it.uppercase() } ?: "Не получилось"))
+            }
+            if (breakdownGen == gen && breakdown?.first == t.id) breakdown = t.id to b
+        }
+    }
     fun saveSteps(t: Task, list: List<Step>, name: String, msg: String?): Boolean {
         if (t.id in stepsBusy) { scope.launch { snackbar.showSnackbar("Секунду — сохраняю шаги") }; return false }
         // В очереди уже лежит список шагов этого дела (был без сети) — новый тоже в очередь: она
@@ -517,9 +537,11 @@ fun NowScreen(resumeTick: Int, snackbar: SnackbarHostState, labels: List<String>
         // Дела в списке больше нет (закрыто, удалено) — лист закрывается.
         val live = data?.groups?.flatMap { it.items }?.find { it.id == snap.id }
         if (live == null && data != null) LaunchedEffect(snap.id) { open = null }
+        // Другое дело или лист закрыт любым путём — предложение модели не переносится.
+        LaunchedEffect(snap.id) { breakdown = null; breakdownGen++ }
         val t = live ?: snap
         ModalBottomSheet(
-            onDismissRequest = { open = null },
+            onDismissRequest = { open = null; breakdown = null },
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
             containerColor = MaterialTheme.colorScheme.surfaceContainerLow
         ) {
@@ -528,6 +550,9 @@ fun NowScreen(resumeTick: Int, snackbar: SnackbarHostState, labels: List<String>
                     t, group, Prefs.recentSpheres(context), labels,
                     onDone = { open = null; actions.onDone(t.copy(step = null)) },
                     onSteps = { list, name, msg -> saveSteps(t, list, name, msg) },
+                    breakdown = breakdown?.takeIf { it.first == t.id }?.second,
+                    onBreakdown = { askBreakdown(t) },
+                    onBreakdownClose = { breakdown = null; breakdownGen++ },
                     onMove = { to, due -> open = null; actions.onMove(t, group, to, due) },
                     onSphere = { l -> open = null; actions.onSphere(t, l) },
                     onDelete = { open = null; actions.onDelete(t) },

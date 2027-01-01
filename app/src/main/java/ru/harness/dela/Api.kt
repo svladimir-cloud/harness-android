@@ -228,6 +228,12 @@ class Api(private val context: Context) {
         lastDone((request("GET", "/tasks?status=done").optJSONArray("items") ?: JSONArray()).map { Task.from(it) })
     }
 
+    // «Разбить на шаги»: модель предлагает шаги (только по нажатию), ничего не записывает.
+    suspend fun breakdown(id: Int): List<String> = withContext(Dispatchers.IO) {
+        val a = request("POST", "/tasks/$id/breakdown", JSONObject()).optJSONArray("steps") ?: JSONArray()
+        (0 until a.length()).map { a.optString(it) }.filter { it.isNotBlank() }
+    }
+
     suspend fun spheres(): JSONObject = withContext(Dispatchers.IO) {
         var o = request("GET", "/spheres")
         cacheSpheres(o)
