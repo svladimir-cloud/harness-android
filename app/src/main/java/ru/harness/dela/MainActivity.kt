@@ -274,15 +274,23 @@ fun NowScreen(resumeTick: Int, snackbar: SnackbarHostState, labels: List<String>
         }
         scope.launch {
             var patched = false
+            // onSettled — ровно один раз, иначе повторный вызов снял бы метку у более новой правки.
+            var settled = false
+            fun settle() { if (!settled) { settled = true; onSettled?.invoke() } }
             try {
                 val res = api.patchRaw(t.id, body)
                 patched = true
-                if (body.has("steps")) Outbox.dropSteps(context, t.id)
+                if (body.has("steps")) {
+                    Outbox.dropSteps(context, t.id)
+                    // Шаги с номерами сервера — сразу в кэш: если загрузка списка сорвётся, следующая
+                    // правка не отправит шаги без номера ещё раз.
+                    Prefs.cachedNow(context)?.let { c -> Prefs.cacheNow(context, LocalEdit.apply(c, t.id, stepsBody(res.steps))) }
+                }
                 Usage.log(context, name, "source" to "app")
                 pending = Outbox.pendingCaptures(context)
                 if (Outbox.all(context).isNotEmpty()) SyncWorker.kick(context)
                 load(quiet = true)
-                onSettled?.invoke()
+                settle()
                 RefreshWorker.refreshNow(context)
                 val message = after?.invoke(res, data) ?: message
                 if (message != null) {
@@ -300,10 +308,10 @@ fun NowScreen(resumeTick: Int, snackbar: SnackbarHostState, labels: List<String>
                 }
             } catch (e: kotlinx.coroutines.CancellationException) {
                 // Экран закрыли (другая вкладка) — правка уже ушла или уйдёт; список не откатываем.
-                onSettled?.invoke()
+                settle()
                 throw e
             } catch (e: Exception) {
-                onSettled?.invoke()
+                settle()
                 if (patched) {
                     // Сервер правку принял, не удалось потом (отмена и т. п.) — только свежий список.
                     reload(quiet = true)
@@ -346,8 +354,18 @@ fun NowScreen(resumeTick: Int, snackbar: SnackbarHostState, labels: List<String>
     // Пока список шагов дела уходит на сервер, следующая правка ждёт: иначе шаг без номера ушёл бы
     // дважды, а списки могли бы прийти не по порядку. Без сети очередь сама оставляет последний список.
     var stepsBusy by remember { mutableStateOf(setOf<Int>()) }
-    fun saveSteps(t: Task, list: List<Step>, name: String, msg: String?) {
-        if (t.id in stepsBusy) { scope.launch { snackbar.showSnackbar("Секунду — сохраняю шаги") }; return }
+    fun saveSteps(t: Task, list: List<Step>, name: String, msg: String?): Boolean {
+        if (t.id in stepsBusy) { scope.launch { snackbar.showSnackbar("Секунду — сохраняю шаги") }; return false }
+        // В очереди уже лежит список шагов этого дела (был без сети) — новый тоже в очередь: она
+        // оставит последний, и шаги дела уходят на сервер одним путём, без задвоений.
+        if (Outbox.hasSteps(context, t.id)) {
+            Outbox.addPatch(context, t.id, stepsBody(list))
+            Prefs.cachedNow(context)?.let { c -> LocalEdit.apply(c, t.id, stepsBody(list)).also { Prefs.cacheNow(context, it); data = NowData.parse(it) } }
+            RefreshWorker.refreshWidget(context)
+            Usage.log(context, name, "source" to "app", "queued" to true)
+            scope.launch { snackbar.showSnackbar("${msg ?: "Сохранено"} · отправлю вместе с прежними правками") }
+            return true
+        }
         val allDone = name == "task.step_done" && list.isNotEmpty() && list.none { !it.done } && t.steps.any { !it.done }
         stepsBusy = stepsBusy + t.id
         act(name, t, stepsBody(list), stepsBody(t.steps), if (allDone) null else msg,
@@ -360,6 +378,7 @@ fun NowScreen(resumeTick: Int, snackbar: SnackbarHostState, labels: List<String>
                 null
             },
             onSettled = { stepsBusy = stepsBusy - t.id })
+        return true
     }
 
     // Повторяющееся дело: сначала спросить, к чему применить (как в Google Календаре).

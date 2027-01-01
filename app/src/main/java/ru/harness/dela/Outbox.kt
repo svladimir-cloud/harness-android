@@ -77,6 +77,10 @@ object Outbox {
         return id
     }
 
+    fun hasSteps(context: Context, taskId: Int): Boolean = synchronized(lock) {
+        all(context).any { it.type == "patch" && it.taskId == taskId && runCatching { JSONObject(it.body).has("steps") }.getOrDefault(false) }
+    }
+
     // Сервер принял весь список шагов дела — старые неотправленные списки больше не нужны.
     fun dropSteps(context: Context, taskId: Int) = synchronized(lock) {
         save(context, all(context).filterNot { it.type == "patch" && it.taskId == taskId && runCatching { JSONObject(it.body).let { b -> b.has("steps") && b.length() == 1 } }.getOrDefault(false) })

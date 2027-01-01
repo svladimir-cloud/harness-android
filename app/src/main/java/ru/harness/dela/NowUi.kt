@@ -270,7 +270,7 @@ fun TaskSheetContent(
     initialTitle: String? = null,
     onRepeat: (String?) -> Unit = {},
     // Новый список шагов, имя события статистики, сообщение.
-    onSteps: (List<Step>, String, String?) -> Unit = { _, _, _ -> }
+    onSteps: (List<Step>, String, String?) -> Boolean = { _, _, _ -> true }
 ) {
     val c = MaterialTheme.colorScheme
     val today = LocalDate.now()
@@ -391,7 +391,7 @@ fun TaskSheetContent(
 // Шаги дела (как в вебе): по очереди; отметка, правка, удаление, добавление; у текущего шага —
 // «Жду до» (до этого дня дело не в «Сегодня» и не в просроченном) и напоминание в Telegram.
 @Composable
-fun StepsSection(t: Task, onSteps: (List<Step>, String, String?) -> Unit) {
+fun StepsSection(t: Task, onSteps: (List<Step>, String, String?) -> Boolean) {
     val c = MaterialTheme.colorScheme
     val color = SphereColors.of(t.sphere, t.sub)
     // Правка текста — по месту в списке; список изменился (убрали шаг, пришёл свежий) — правка сброшена.
@@ -461,7 +461,8 @@ fun StepsSection(t: Task, onSteps: (List<Step>, String, String?) -> Unit) {
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
             keyboardActions = KeyboardActions(onDone = {
                 val v = adding.trim()
-                if (v.isNotEmpty()) { adding = ""; save(t.steps + Step(0, v), "task.step_add", null) }
+                // Поле очищается, только если шаг принят (пока прошлый сохраняется — текст остаётся).
+                if (v.isNotEmpty() && save(t.steps + Step(0, v), "task.step_add", null)) adding = ""
             }),
             colors = TextFieldDefaults.colors(
                 focusedContainerColor = cardColor(), unfocusedContainerColor = cardColor(),
