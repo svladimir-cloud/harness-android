@@ -1,105 +1,45 @@
-# claude/dreamy-mendel-rhjx6i @ 367926c
+# claude/dreamy-mendel-rhjx6i @ 6e5ac33
 
-- время: 2027-01-01T06:22:20Z
-- сборка: failure
-- запуск: https://github.com/svladimir-cloud/harness-android/actions/runs/53099919799
+- время: 2027-01-01T06:24:58Z
+- сборка: success
+- запуск: https://github.com/svladimir-cloud/harness-android/actions/runs/53100126579
 
 ## Ошибки
 ```
-> Task :app:compileDebugKotlin FAILED
-e: file:///home/runner/work/harness-android/harness-android/app/src/main/java/ru/harness/dela/MainActivity.kt:404:134 Argument type mismatch: actual type is 'Function2<ERROR CLASS: Cannot infer type for parameter <unused var>, ERROR CLASS: Cannot infer type for parameter d, Unit>', but 'Function0<Unit>?' was expected.
-e: file:///home/runner/work/harness-android/harness-android/app/src/main/java/ru/harness/dela/MainActivity.kt:404:136 Cannot infer type for this parameter. Specify it explicitly.
-e: file:///home/runner/work/harness-android/harness-android/app/src/main/java/ru/harness/dela/MainActivity.kt:404:139 Cannot infer type for this parameter. Specify it explicitly.
-e: file:///home/runner/work/harness-android/harness-android/app/src/main/java/ru/harness/dela/MainActivity.kt:405:27 Cannot infer type for this parameter. Specify it explicitly.
-e: file:///home/runner/work/harness-android/harness-android/app/src/main/java/ru/harness/dela/MainActivity.kt:405:27 Not enough information to infer type argument for 'R'.
-e: file:///home/runner/work/harness-android/harness-android/app/src/main/java/ru/harness/dela/MainActivity.kt:405:41 Cannot infer type for this parameter. Specify it explicitly.
-e: file:///home/runner/work/harness-android/harness-android/app/src/main/java/ru/harness/dela/MainActivity.kt:405:41 Not enough information to infer type argument for 'R'.
-e: file:///home/runner/work/harness-android/harness-android/app/src/main/java/ru/harness/dela/MainActivity.kt:405:41 Unresolved reference. None of the following candidates is applicable because of a receiver type mismatch:
-e: file:///home/runner/work/harness-android/harness-android/app/src/main/java/ru/harness/dela/MainActivity.kt:405:45 Cannot infer type for this parameter. Specify it explicitly.
-e: file:///home/runner/work/harness-android/harness-android/app/src/main/java/ru/harness/dela/MainActivity.kt:405:78 Cannot infer type for this parameter. Specify it explicitly.
-e: file:///home/runner/work/harness-android/harness-android/app/src/main/java/ru/harness/dela/MainActivity.kt:405:78 Not enough information to infer type argument for 'T'.
-e: file:///home/runner/work/harness-android/harness-android/app/src/main/java/ru/harness/dela/MainActivity.kt:405:84 Cannot infer type for this parameter. Specify it explicitly.
-e: file:///home/runner/work/harness-android/harness-android/app/src/main/java/ru/harness/dela/MainActivity.kt:405:121 Unresolved reference 'due'.
-e: file:///home/runner/work/harness-android/harness-android/app/src/main/java/ru/harness/dela/MainActivity.kt:405:137 Unresolved reference 'label'.
-e: file:///home/runner/work/harness-android/harness-android/app/src/main/java/ru/harness/dela/MainActivity.kt:530:100 Argument type mismatch: actual type is 'Function2<ERROR CLASS: Cannot infer type for parameter res, ERROR CLASS: Cannot infer type for parameter <unused var>, Unit>', but 'Function0<Unit>?' was expected.
-e: file:///home/runner/work/harness-android/harness-android/app/src/main/java/ru/harness/dela/MainActivity.kt:530:102 Cannot infer type for this parameter. Specify it explicitly.
-e: file:///home/runner/work/harness-android/harness-android/app/src/main/java/ru/harness/dela/MainActivity.kt:530:107 Cannot infer type for this parameter. Specify it explicitly.
-e: file:///home/runner/work/harness-android/harness-android/app/src/main/java/ru/harness/dela/MainActivity.kt:532:53 Function invocation 'repeat(...)' expected.
-e: file:///home/runner/work/harness-android/harness-android/app/src/main/java/ru/harness/dela/Outbox.kt:73:97 Unresolved reference 'kind'.
-e: file:///home/runner/work/harness-android/harness-android/app/src/main/java/ru/harness/dela/Outbox.kt:73:152 Unresolved reference 'payload'.
-e: file:///home/runner/work/harness-android/harness-android/app/src/main/java/ru/harness/dela/Outbox.kt:82:51 Unresolved reference 'kind'.
-e: file:///home/runner/work/harness-android/harness-android/app/src/main/java/ru/harness/dela/Outbox.kt:82:93 Cannot infer type for this parameter. Specify it explicitly.
-e: file:///home/runner/work/harness-android/harness-android/app/src/main/java/ru/harness/dela/Outbox.kt:82:93 Not enough information to infer type argument for 'R'.
-e: file:///home/runner/work/harness-android/harness-android/app/src/main/java/ru/harness/dela/Outbox.kt:82:121 Unresolved reference 'payload'.
-e: file:///home/runner/work/harness-android/harness-android/app/src/main/java/ru/harness/dela/Outbox.kt:82:130 Cannot infer type for this parameter. Specify it explicitly.
-e: file:///home/runner/work/harness-android/harness-android/app/src/main/java/ru/harness/dela/Outbox.kt:82:130 Not enough information to infer type argument for 'R'.
-e: file:///home/runner/work/harness-android/harness-android/app/src/main/java/ru/harness/dela/Outbox.kt:82:130 Unresolved reference. None of the following candidates is applicable because of a receiver type mismatch:
-e: file:///home/runner/work/harness-android/harness-android/app/src/main/java/ru/harness/dela/Outbox.kt:82:136 Cannot infer type for this parameter. Specify it explicitly.
-e: file:///home/runner/work/harness-android/harness-android/app/src/main/java/ru/harness/dela/Outbox.kt:82:143 Unresolved reference 'has'.
-e: file:///home/runner/work/harness-android/harness-android/app/src/main/java/ru/harness/dela/Outbox.kt:82:161 Unresolved reference 'length'.
-> Task :app:compileReleaseKotlin FAILED
-e: file:///home/runner/work/harness-android/harness-android/app/src/main/java/ru/harness/dela/MainActivity.kt:404:134 Argument type mismatch: actual type is 'Function2<ERROR CLASS: Cannot infer type for parameter <unused var>, ERROR CLASS: Cannot infer type for parameter d, Unit>', but 'Function0<Unit>?' was expected.
-e: file:///home/runner/work/harness-android/harness-android/app/src/main/java/ru/harness/dela/MainActivity.kt:404:136 Cannot infer type for this parameter. Specify it explicitly.
-e: file:///home/runner/work/harness-android/harness-android/app/src/main/java/ru/harness/dela/MainActivity.kt:404:139 Cannot infer type for this parameter. Specify it explicitly.
-e: file:///home/runner/work/harness-android/harness-android/app/src/main/java/ru/harness/dela/MainActivity.kt:405:27 Cannot infer type for this parameter. Specify it explicitly.
-e: file:///home/runner/work/harness-android/harness-android/app/src/main/java/ru/harness/dela/MainActivity.kt:405:27 Not enough information to infer type argument for 'R'.
-e: file:///home/runner/work/harness-android/harness-android/app/src/main/java/ru/harness/dela/MainActivity.kt:405:41 Cannot infer type for this parameter. Specify it explicitly.
-e: file:///home/runner/work/harness-android/harness-android/app/src/main/java/ru/harness/dela/MainActivity.kt:405:41 Not enough information to infer type argument for 'R'.
-e: file:///home/runner/work/harness-android/harness-android/app/src/main/java/ru/harness/dela/MainActivity.kt:405:41 Unresolved reference. None of the following candidates is applicable because of a receiver type mismatch:
-e: file:///home/runner/work/harness-android/harness-android/app/src/main/java/ru/harness/dela/MainActivity.kt:405:45 Cannot infer type for this parameter. Specify it explicitly.
-e: file:///home/runner/work/harness-android/harness-android/app/src/main/java/ru/harness/dela/MainActivity.kt:405:78 Cannot infer type for this parameter. Specify it explicitly.
-e: file:///home/runner/work/harness-android/harness-android/app/src/main/java/ru/harness/dela/MainActivity.kt:405:78 Not enough information to infer type argument for 'T'.
-e: file:///home/runner/work/harness-android/harness-android/app/src/main/java/ru/harness/dela/MainActivity.kt:405:84 Cannot infer type for this parameter. Specify it explicitly.
-e: file:///home/runner/work/harness-android/harness-android/app/src/main/java/ru/harness/dela/MainActivity.kt:405:121 Unresolved reference 'due'.
-e: file:///home/runner/work/harness-android/harness-android/app/src/main/java/ru/harness/dela/MainActivity.kt:405:137 Unresolved reference 'label'.
-e: file:///home/runner/work/harness-android/harness-android/app/src/main/java/ru/harness/dela/MainActivity.kt:530:100 Argument type mismatch: actual type is 'Function2<ERROR CLASS: Cannot infer type for parameter res, ERROR CLASS: Cannot infer type for parameter <unused var>, Unit>', but 'Function0<Unit>?' was expected.
-e: file:///home/runner/work/harness-android/harness-android/app/src/main/java/ru/harness/dela/MainActivity.kt:530:102 Cannot infer type for this parameter. Specify it explicitly.
-e: file:///home/runner/work/harness-android/harness-android/app/src/main/java/ru/harness/dela/MainActivity.kt:530:107 Cannot infer type for this parameter. Specify it explicitly.
-e: file:///home/runner/work/harness-android/harness-android/app/src/main/java/ru/harness/dela/MainActivity.kt:532:53 Function invocation 'repeat(...)' expected.
-e: file:///home/runner/work/harness-android/harness-android/app/src/main/java/ru/harness/dela/Outbox.kt:73:97 Unresolved reference 'kind'.
-e: file:///home/runner/work/harness-android/harness-android/app/src/main/java/ru/harness/dela/Outbox.kt:73:152 Unresolved reference 'payload'.
-e: file:///home/runner/work/harness-android/harness-android/app/src/main/java/ru/harness/dela/Outbox.kt:82:51 Unresolved reference 'kind'.
-e: file:///home/runner/work/harness-android/harness-android/app/src/main/java/ru/harness/dela/Outbox.kt:82:93 Cannot infer type for this parameter. Specify it explicitly.
-e: file:///home/runner/work/harness-android/harness-android/app/src/main/java/ru/harness/dela/Outbox.kt:82:93 Not enough information to infer type argument for 'R'.
-e: file:///home/runner/work/harness-android/harness-android/app/src/main/java/ru/harness/dela/Outbox.kt:82:121 Unresolved reference 'payload'.
-e: file:///home/runner/work/harness-android/harness-android/app/src/main/java/ru/harness/dela/Outbox.kt:82:130 Cannot infer type for this parameter. Specify it explicitly.
-e: file:///home/runner/work/harness-android/harness-android/app/src/main/java/ru/harness/dela/Outbox.kt:82:130 Not enough information to infer type argument for 'R'.
-e: file:///home/runner/work/harness-android/harness-android/app/src/main/java/ru/harness/dela/Outbox.kt:82:130 Unresolved reference. None of the following candidates is applicable because of a receiver type mismatch:
-e: file:///home/runner/work/harness-android/harness-android/app/src/main/java/ru/harness/dela/Outbox.kt:82:136 Cannot infer type for this parameter. Specify it explicitly.
 ```
 ## Хвост
 ```
+
+> Task :app:compileReleaseKotlin
+w: file:///home/runner/work/harness-android/harness-android/app/src/main/java/ru/harness/dela/CaptureActivity.kt:107:141 'static field SOFT_INPUT_ADJUST_RESIZE: Int' is deprecated. Deprecated in Java.
+
+> Task :app:compileReleaseJavaWithJavac NO-SOURCE
+> Task :app:dexBuilderRelease
+> Task :app:compileDebugJavaWithJavac NO-SOURCE
+> Task :app:processDebugJavaRes
+> Task :app:bundleDebugClassesToCompileJar
+> Task :app:bundleDebugClassesToRuntimeJar
+> Task :app:mergeReleaseGlobalSynthetics
+> Task :app:generateReleaseLintVitalReportModel
+> Task :app:processReleaseJavaRes
+> Task :app:compileDebugUnitTestKotlin
+> Task :app:compileDebugUnitTestJavaWithJavac NO-SOURCE
+> Task :app:processDebugUnitTestJavaRes
+> Task :app:mergeReleaseJavaResource
+> Task :app:mergeDexRelease
+> Task :app:lintVitalAnalyzeRelease
+> Task :app:testDebugUnitTest
+> Task :app:finalizeTestRoborazziDebug
+> Task :app:recordRoborazziDebug
+> Task :app:lintVitalReportRelease
+> Task :app:lintVitalRelease
+> Task :app:compileReleaseArtProfile
+> Task :app:packageRelease
+> Task :app:createReleaseApkListingFileRedirect
+> Task :app:assembleRelease
+gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/gradle-1798784622813.json
+
 [Incubating] Problems report is available at: file:///home/runner/work/harness-android/harness-android/build/reports/problems/problems-report.html
-
-FAILURE: Build completed with 2 failures.
-
-1: Task failed with an exception.
------------
-* What went wrong:
-Execution failed for task ':app:compileReleaseKotlin'.
-> A failure occurred while executing org.jetbrains.kotlin.compilerRunner.GradleCompilerRunnerWithWorkers$GradleKotlinCompilerWorkAction
-   > Compilation error. See log for more details
-
-* Try:
-> Run with --stacktrace option to get the stack trace.
-> Run with --info or --debug option to get more log output.
-> Run with --scan to get full insights.
-> Get more help at https://help.gradle.org.
-==============================================================================
-
-2: Task failed with an exception.
------------
-* What went wrong:
-Execution failed for task ':app:compileDebugKotlin'.
-> A failure occurred while executing org.jetbrains.kotlin.compilerRunner.GradleCompilerRunnerWithWorkers$GradleKotlinCompilerWorkAction
-   > Compilation error. See log for more details
-
-* Try:
-> Run with --stacktrace option to get the stack trace.
-> Run with --info or --debug option to get more log output.
-> Run with --scan to get full insights.
-> Get more help at https://help.gradle.org.
-==============================================================================
 
 Deprecated Gradle features were used in this build, making it incompatible with Gradle 9.0.
 
@@ -107,6 +47,6 @@ You can use '--warning-mode all' to show the individual deprecation warnings and
 
 For more on this, please refer to https://docs.gradle.org/8.14.3/userguide/command_line_interface.html#sec:command_line_warnings in the Gradle documentation.
 
-BUILD FAILED in 41s
-56 actionable tasks: 56 executed
+BUILD SUCCESSFUL in 1m 17s
+75 actionable tasks: 75 executed
 ```
