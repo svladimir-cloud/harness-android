@@ -153,7 +153,7 @@ class ParseTest {
 
     @Test fun tags() {
         assertEquals(listOf("поход", "лето"), tagsIn("Купить палатку #Поход", "заметка #лето, #поход"))
-        // Не метка: «#» внутри слова, одна буква, номер вроде «№#1».
+        // Не метка: «#» внутри слова, одна буква.
         assertEquals(emptyList<String>(), tagsIn("C#sharp", "#a", null))
         assertEquals(listOf("подарки", "фанера"), ideaTags(Idea(1, "Открытка #фанера", "Дом", "#Подарки", "Дом")))
         assertEquals(listOf("aa" to 2, "bb" to 1), tagCounts(listOf(listOf("bb", "aa"), listOf("aa")), { it }))

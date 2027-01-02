@@ -149,7 +149,7 @@ fun taskMeta(t: Task, group: String, showSphere: Boolean = true): String = listO
     if (t.attachments > 0) "${t.attachments} влож." else null,
     t.waitUntil?.let { "⏳ жду до ${ruDate(it)}" },
     if (t.unsorted) "не разобрано — проверьте сферу" else null,
-    taskTags(t).takeIf { it.isNotEmpty() }?.joinToString(" ") { "#$it" }
+    (taskTags(t) - tagsIn(t.title).toSet()).takeIf { it.isNotEmpty() }?.joinToString(" ") { "#$it" }
 ).joinToString(" · ")
 
 @Composable

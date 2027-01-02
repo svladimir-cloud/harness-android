@@ -766,7 +766,7 @@ fun IdeasContent(
                         Spacer(Modifier.width(14.dp))
                         Column(Modifier.weight(1f).padding(vertical = 12.dp)) {
                             Text(idea.text, style = MaterialTheme.typography.bodyLarge)
-                            ideaTags(idea).takeIf { it.isNotEmpty() }?.let { tg -> Text(tg.joinToString(" ") { "#$it" }, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                            (ideaTags(idea) - tagsIn(idea.text).toSet()).takeIf { it.isNotEmpty() }?.let { tg -> Text(tg.joinToString(" ") { "#$it" }, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                         }
                         TextButton(onClick = { onArchive(idea) }, modifier = Modifier.heightIn(min = 48.dp)) { Text("В архив") }
                     }
