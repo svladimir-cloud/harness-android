@@ -293,7 +293,8 @@ class ScreenshotTest {
         java.time.LocalDate.parse(day).atTime(h, m).atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
     private fun dayCal(day: String) = DayCal(
         events = listOf(
-            Event("ИИИБ-21 лек", at(day, 9, 0), at(day, 10, 30), false, "Учёба", null, "ауд. 305", "Дисциплина: Безопасность сетей", "Учёба"),
+            Event("ИИИБ-21 лек", at(day, 9, 0), at(day, 10, 30), false, "Учёба", null, "ауд. 305", "Дисциплина: Безопасность сетей", "Учёба",
+                tasks = listOf(EventTask(91, "Распечатать задания", "Учёба", null), EventTask(92, "Взять флешку", "Учёба", null))),
             Event("Урок, 9 класс", at(day, 12, 5), at(day, 12, 50), false, "Преподавание", "Гимназия", label = "Гимназия"),
             Event("Созвон по проекту", at(day, 12, 30), at(day, 13, 30), false, "Работа", null, label = "Работа"),
             Event("Каникулы", at(day, 0), at(day, 0) + 86_400_000, true, null, null)

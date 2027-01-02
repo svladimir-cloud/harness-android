@@ -797,7 +797,7 @@ fun EventSheetContent(
         if (!ro) {
             SectionTitle("Сфера")
             SpherePicker(e.label, recent, all, allowAuto = false) { l -> l?.let { if (it != e.label) onEdit(mapOf("sphere" to it), "Сфера: $it") } }
-        } else e.label?.let { SectionTitle("Сфера"); EventRow("Сфера", it, 0, 1, null) }
+        } else e.label?.let { Spacer(Modifier.height(12.dp)); EventRow("Сфера", it, 0, 1, null) }
     }
 
     when (picker) {

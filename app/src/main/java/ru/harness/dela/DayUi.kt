@@ -128,7 +128,9 @@ fun DayContent(
     val planned = plan?.items.orEmpty()
     // Дело уже стоит в плане — второй раз (по сроку) его не показываем.
     val inPlan = planned.filter { it.step == null }.map { it.task.id }.toSet()
-    val tasks = tasks.filter { it.id !in inPlan }
+    // Прикреплённые к мероприятию этого дня — значком «📎» на нём, не отдельно.
+    val attached = events.flatMap { e -> e.tasks.map { it.id } }.toSet()
+    val tasks = tasks.filter { it.id !in inPlan && it.id !in attached }
     val untimed = tasks.filter { hm(it.time) == null }
     val repeats = cal?.repeats.orEmpty()
     val done = cal?.done.orEmpty().filter { it.id !in inPlan }
@@ -174,7 +176,7 @@ fun DayContent(
             FlowRow(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 onPick?.let { Pill("+ Взять дело", c.primaryContainer, c.onPrimaryContainer, onClick = it) }
                 planUntimed.forEach { p -> Box(Modifier.alpha(if (p.done) 0.55f else 1f)) { Pill((if (p.done) "✓ " else "") + p.title, c.secondaryContainer, c.onSecondaryContainer, leading = { SphereDot(p.task.sphere, p.task.sub) }, onClick = { onPlanItem(p) }) } }
-                allDay.forEach { e -> Pill(e.title, sphereTint(e.sphere ?: "", e.sub, 0.45f), c.onSurface, onClick = { onEvent(e) }) }
+                allDay.forEach { e -> Pill(clipMark(e) + e.title, sphereTint(e.sphere ?: "", e.sub, 0.45f), c.onSurface, onClick = { onEvent(e) }) }
                 untimed.forEach { t -> Pill(t.title, c.surfaceContainerHigh, c.onSurface, leading = { SphereDot(t.sphere, t.sub) }, onClick = { onTask(t) }) }
                 repUntimed.forEach { r -> Box(Modifier.alpha(0.6f)) { Pill("↻ ${r.title}", c.surfaceContainer, c.onSurfaceVariant, leading = { SphereDot(r.sphere, r.sub) }) } }
                 doneUntimed.forEach { t -> Box(Modifier.alpha(0.55f)) { Pill("✓ ${t.title}", c.surfaceContainer, c.onSurfaceVariant) } }
@@ -225,6 +227,9 @@ fun DayContent(
     }
 }
 
+// Число прикреплённых дел: «📎 » или «📎2 ».
+fun clipMark(e: Event): String = when (e.tasks.size) { 0 -> ""; 1 -> "📎 "; else -> "📎${e.tasks.size} " }
+
 @Composable
 private fun EventBlock(e: Event, day: String, m: Modifier, onClick: () -> Unit) {
     val col = e.sphere?.let { SphereColors.of(it, e.sub) } ?: MaterialTheme.colorScheme.outline
@@ -232,7 +237,7 @@ private fun EventBlock(e: Event, day: String, m: Modifier, onClick: () -> Unit) 
     Row(m.background(sphereTint(e.sphere ?: "", e.sub, 0.3f)).clickable(onClick = onClick)) {
         Box(Modifier.width(4.dp).fillMaxSize().background(col))
         Column(Modifier.padding(horizontal = 8.dp, vertical = 4.dp)) {
-            Text("${f.format(Date(e.start))}–${f.format(Date(e.end))}", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, maxLines = 1)
+            Text("${f.format(Date(e.start))}–${f.format(Date(e.end))}" + clipMark(e).let { if (it.isEmpty()) "" else "  ${it.trim()}" }, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, maxLines = 1)
             Text(e.title, style = MaterialTheme.typography.bodySmall, maxLines = 3, overflow = TextOverflow.Ellipsis)
         }
     }
