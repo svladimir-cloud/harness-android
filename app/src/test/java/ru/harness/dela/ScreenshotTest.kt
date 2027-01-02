@@ -79,6 +79,7 @@ class ScreenshotTest {
         Idea(1, "Задача про маятник с подвижной точкой подвеса", "Преподавание", "олимпиада", "Преподавание · олимпиада"),
         Idea(2, "Кружок по Arduino для 7 класса", "Преподавание", null, "Преподавание"),
         Idea(3, "Термос в подарок", "Личное", "подарки", "Личное · подарки"),
+        Idea(6, "Открытка из фанеры #подарки", "Дом", null, "Дом"),
         Idea(4, "Автоматически собирать отчёт из логов", "Работа", null, "Работа"),
         Idea(5, "Полка над столом из фанеры", "Дом", null, "Дом")
     )
@@ -221,6 +222,7 @@ class ScreenshotTest {
 
     // --- Идеи
     @Test fun ideas() = shot("05-ideas") { frame(2) { IdeasContent(ideas, "", {}, null, {}, {}) } }
+    @Test fun ideas_tag() = shot("05c-ideas-tag") { frame(2) { IdeasContent(ideas, "", {}, null, {}, {}, initialTag = "подарки") } }
     @Test fun ideas_filtered() = shot("05b-ideas-sphere") { frame(2) { IdeasContent(ideas, "", {}, null, {}, {}, initialSphere = "Преподавание") } }
     @Test fun ideas_empty() = shot("05c-ideas-empty") { frame(2) { IdeasContent(emptyList(), "", {}, null, {}, {}) } }
 

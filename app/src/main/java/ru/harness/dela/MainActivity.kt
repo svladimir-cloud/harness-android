@@ -709,12 +709,16 @@ fun IdeasScreen(resumeTick: Int, snackbar: SnackbarHostState, onFeedback: () -> 
 @Composable
 fun IdeasContent(
     list: List<Idea>, query: String, onQuery: (String) -> Unit, error: String?, onArchive: (Idea) -> Unit,
-    onFeedback: (() -> Unit)? = null, initialSphere: String? = null, onOpen: (Idea) -> Unit = {}
+    onFeedback: (() -> Unit)? = null, initialSphere: String? = null, onOpen: (Idea) -> Unit = {}, initialTag: String? = null
 ) {
     var selected by remember { mutableStateOf(initialSphere) }
-    val searched = if (query.isBlank()) list else list.filter { it.text.contains(query, ignoreCase = true) || it.label.contains(query, ignoreCase = true) }
+    var tagPicked by remember { mutableStateOf(initialTag) }
+    val tagList = remember(list) { tagCounts(list, ::ideaTags) }
+    val tag = tagPicked?.takeIf { t -> tagList.any { it.first == t } }
+    val searched = (if (query.isBlank()) list else list.filter { it.text.contains(query, ignoreCase = true) || it.label.contains(query, ignoreCase = true) })
+        .filter { tag == null || tag in ideaTags(it) }
     val bySphere = searched.groupBy { it.sphere }
-    val tiles = query.isBlank() && bySphere.size > 1
+    val tiles = query.isBlank() && tag == null && bySphere.size > 1
     // Фильтр по сфере — только пока видны плитки, которыми его можно снять.
     val active = selected?.takeIf { tiles && it in bySphere.keys }
     val shown = if (active == null) searched else searched.filter { it.sphere == active }
@@ -724,7 +728,7 @@ fun IdeasContent(
                 Spacer(Modifier.height(12.dp))
                 TextField(
                     value = query, onValueChange = onQuery, modifier = Modifier.fillMaxWidth(),
-                    placeholder = { Text("Поиск по идеям") }, singleLine = true,
+                    placeholder = { Text("Поиск по идеям и #меткам") }, singleLine = true,
                     leadingIcon = { Icon(Icons.Filled.Search, null) },
                     shape = CircleShape,
                     colors = TextFieldDefaults.colors(
@@ -733,6 +737,7 @@ fun IdeasContent(
                         focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent
                     )
                 )
+                TagBar(tagList, tag) { tagPicked = it }
             }
         }
         error?.let { item(key = "error") { StatusBanner(it) } }
@@ -751,7 +756,7 @@ fun IdeasContent(
                 }
             }
         }
-        if (shown.isEmpty()) item(key = "nothing") { StatusBanner("Ничего не нашлось по «$query»") }
+        if (shown.isEmpty()) item(key = "nothing") { StatusBanner(if (query.isBlank()) "Ничего не нашлось" else "Ничего не нашлось по «$query»") }
         for ((sphere, ideas) in shown.groupBy { it.sphere }) {
             item(key = "s-$sphere") { SectionTitle(sphere, ideas.size) }
             itemsIndexed(ideas, key = { _, it -> "i-${it.id}" }) { i, idea ->
@@ -761,7 +766,7 @@ fun IdeasContent(
                         Spacer(Modifier.width(14.dp))
                         Column(Modifier.weight(1f).padding(vertical = 12.dp)) {
                             Text(idea.text, style = MaterialTheme.typography.bodyLarge)
-                            idea.tag?.let { Text("#$it", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                            ideaTags(idea).takeIf { it.isNotEmpty() }?.let { tg -> Text(tg.joinToString(" ") { "#$it" }, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                         }
                         TextButton(onClick = { onArchive(idea) }, modifier = Modifier.heightIn(min = 48.dp)) { Text("В архив") }
                     }

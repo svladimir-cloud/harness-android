@@ -150,4 +150,12 @@ class ParseTest {
         assertEquals(listOf("2027-01-01", "2027-01-03"), dayCacheKeys("2027-01-03,2027-01-01", "2027-01-01").kept)
         assertEquals(listOf("2027-01-05"), dayCacheKeys("", "2027-01-05").kept)
     }
+
+    @Test fun tags() {
+        assertEquals(listOf("поход", "лето"), tagsIn("Купить палатку #Поход", "заметка #лето, #поход"))
+        // Не метка: «#» внутри слова, одна буква, номер вроде «№#1».
+        assertEquals(emptyList<String>(), tagsIn("C#sharp", "#a", null))
+        assertEquals(listOf("подарки", "фанера"), ideaTags(Idea(1, "Открытка #фанера", "Дом", "#Подарки", "Дом")))
+        assertEquals(listOf("aa" to 2, "bb" to 1), tagCounts(listOf(listOf("bb", "aa"), listOf("aa")), { it }))
+    }
 }
