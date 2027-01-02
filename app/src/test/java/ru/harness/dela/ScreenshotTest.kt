@@ -322,6 +322,41 @@ class ScreenshotTest {
         val day = today.toString()
         frame(4) { DayContent(day, day, busyDay().groups.flatMap { it.items }.filter { it.due == day }, dayCal(day), null, 15 * 60 + 40, {}, {}, {}, {}, {}, {}, refreshing = true) }
     }
+    // План дня и «Одно дело» (как в вебе).
+    private fun plan(day: String, event: Boolean = false, left: Boolean = false): DayPlan {
+        val steps = listOf(Step(1, "Набросать план", "done"), Step(2, "Написать введение"), Step(3, "Подобрать рисунки"))
+        val art = task(50, "Статья для сборника", "Работа").copy(steps = steps, step = steps[1], stepsDone = 1)
+        val now = System.currentTimeMillis()
+        return DayPlan(day, listOf(
+            PlanItem(art, null, "10:30", 90, false),
+            PlanItem(task(2, "Проверить контрольные 10 класса", "Преподавание", d(-2), sub = "Гимназия"), null, "14:00", 60, false),
+            PlanItem(task(51, "Убрать в кладовке", "Дом").copy(steps = listOf(Step(1, "Вынести коробки")), step = Step(1, "Вынести коробки")), Step(1, "Вынести коробки"), "16:00", 30, false),
+            PlanItem(task(7, "Разобрать полку", "Дом"), null, null, 60, false),
+            PlanItem(task(52, "Позвонить в сервис", "Личное").copy(status = "done"), null, "15:15", 30, true)
+        ), if (left) listOf(PlanItem(task(8, "Найти статью про маятники", "Личное"), null, null, 60, false)) else emptyList(),
+            listOf(Event("Созвон по проекту", now + 80 * 60_000, now + 140 * 60_000, false, "Работа", null)) +
+                if (event) listOf(Event("Семинар по физике", now - 20 * 60_000, now + 25 * 60_000, false, "Учёба", null, "ауд. 212")) else emptyList())
+    }
+    @Composable
+    private fun planDay(day: String, left: Boolean = false) = DayContent(day, day, busyDay().groups.flatMap { it.items }.filter { it.due == day }, dayCal(day), null, 15 * 60 + 40, {}, {}, {}, {}, {}, {},
+        plan = plan(day, left = left), onPick = {}, onFocus = {})
+    @Composable
+    private fun focus(p: DayPlan?, timer: Boolean = false, skipped: String? = null, error: String? = null) = System.currentTimeMillis().let { now ->
+        FocusContent(p, error, now, if (timer) now + 872_000 else 0, emptyList(), skipped, FocusActions(), {})
+    }
+    @Test fun day_plan() = shot("21-day-plan") { frame(4) { planDay(today.toString(), left = true) } }
+    @Test fun day_plan_dark() = shot("21b-day-plan-dark", dark = true) { frame(4) { planDay(today.toString()) } }
+    @Test fun day_pick() = shot("21c-day-pick") {
+        overScrim({ frame(4) { planDay(today.toString()) } }) { BottomSheetSurface { PickContent(stepsDay().groups.filter { it.key != "waiting" }.flatMap { it.items }.take(7), plan(today.toString()), false, { _, _ -> }) } }
+    }
+    @Test fun day_plan_item() = shot("21d-day-plan-item") {
+        overScrim({ frame(4) { planDay(today.toString()) } }) { BottomSheetSurface { PlanItemSheet(plan(today.toString()).items[2], false, {}, {}, {}, {}, {}) } }
+    }
+    @Test fun focus_step() = shot("22-focus") { frame(4) { focus(plan(today.toString()), timer = true) } }
+    @Test fun focus_event() = shot("22b-focus-event") { frame(4) { focus(plan(today.toString(), event = true)) } }
+    @Test fun focus_empty() = shot("22c-focus-empty") { frame(4) { focus(DayPlan(today.toString(), emptyList(), emptyList(), emptyList())) } }
+    @Test fun focus_dark() = shot("22d-focus-dark", dark = true) { frame(4) { focus(plan(today.toString(), event = true).let { it }, skipped = null) } }
+    @Test fun focus_error() = shot("22e-focus-error") { frame(4) { focus(null, error = "Нет сети — календарь не обновился") } }
     // Карточка мероприятия: нажатие на событие под заголовком «Сейчас».
     @Test fun event_sheet() = shot("05l-event-sheet") {
         val e = Event("ИИИБ-21 лек", System.currentTimeMillis() + 3_600_000, System.currentTimeMillis() + 9_000_000, false, "Учёба", null,

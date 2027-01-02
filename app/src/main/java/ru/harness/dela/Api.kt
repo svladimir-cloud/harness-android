@@ -223,6 +223,31 @@ class Api(private val context: Context) {
         e.apply()
     }
 
+    // План на день: с сервера — и в кэш телефона (последние DAY_CACHE дней), как календарь.
+    suspend fun plan(ymd: String): DayPlan = planRequest("GET", "/plan?date=$ymd", null)
+    suspend fun planPost(body: JSONObject): DayPlan = planRequest("POST", "/plan", body)
+    suspend fun planPut(body: JSONObject): DayPlan = planRequest("PUT", "/plan", body)
+
+    private suspend fun planRequest(method: String, path: String, body: JSONObject?): DayPlan = withContext(Dispatchers.IO) {
+        val o = request(method, path, body)
+        val ymd = o.optString("date")
+        synchronized(dayLock) {
+            val p = Prefs.plain(context)
+            val keys = dayCacheKeys(p.getString("plan_keys", "") ?: "", ymd)
+            val e = p.edit().putString("plan:$ymd", o.toString()).putString("plan_keys", keys.kept.joinToString(","))
+            keys.dropped.forEach { e.remove("plan:$it") }
+            e.apply()
+        }
+        withQueued(DayPlan.parse(o))
+    }
+
+    fun cachedPlan(ymd: String): DayPlan? = Prefs.plain(context).getString("plan:$ymd", null)
+        ?.let { runCatching { DayPlan.parse(JSONObject(it)) }.getOrNull() }?.let { withQueued(it) }
+
+    // Отметки, которые ещё ждут отправки: сервер о них не знает, на экране они уже есть.
+    private fun withQueued(p: DayPlan): DayPlan = Outbox.all(context).filter { it.type == "patch" }
+        .fold(p) { a, i -> runCatching { a.edited(i.taskId, JSONObject(i.body)) }.getOrDefault(a) }
+
     // Сделанные дела (GET /tasks?status=done, как в вебе): последние 60, свежие сверху.
     suspend fun doneTasks(): List<Task> = withContext(Dispatchers.IO) {
         lastDone((request("GET", "/tasks?status=done").optJSONArray("items") ?: JSONArray()).map { Task.from(it) })

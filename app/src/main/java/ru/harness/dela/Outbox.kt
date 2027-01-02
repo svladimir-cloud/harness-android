@@ -134,6 +134,7 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
         if (sent > 0) {
             Usage.log(ctx, "outbox.sent", "count" to sent)
             runCatching { api.nowRaw() }
+            runCatching { api.plan(java.time.LocalDate.now().toString()) }
         }
         NowWidget().updateAll(ctx)
         return Result.success()
