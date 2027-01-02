@@ -274,7 +274,9 @@ fun TaskSheetContent(
     // «Разбить на шаги»: состояние предложения модели и действия (сеть — снаружи).
     breakdown: Breakdown? = null,
     onBreakdown: () -> Unit = {},
-    onBreakdownClose: () -> Unit = {}
+    onBreakdownClose: () -> Unit = {},
+    // Взять в план дня; null — уже взято или нельзя (дело ждёт).
+    onPlan: (() -> Unit)? = null
 ) {
     val c = MaterialTheme.colorScheme
     val today = LocalDate.now()
@@ -345,6 +347,7 @@ fun TaskSheetContent(
             for ((label, to, due) in options) {
                 FilledTonalButton(onClick = { onMove(to, due) }, enabled = due != t.due, modifier = Modifier.heightIn(min = 48.dp)) { Text(label) }
             }
+            if (onPlan != null) OutlinedButton(onClick = onPlan, modifier = Modifier.heightIn(min = 48.dp)) { Text("☀ В план дня") }
         }
 
         SectionTitle("Сфера")
