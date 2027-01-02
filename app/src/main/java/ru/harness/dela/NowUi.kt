@@ -38,6 +38,7 @@ import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -726,6 +727,7 @@ fun EventSheetContent(
     var place by remember(e.id, e.location) { mutableStateOf(e.location) }
     var notes by remember(e.id, e.description) { mutableStateOf(e.description) }
     var picker by remember(e.id) { mutableStateOf<String?>(null) }
+    var newStart by remember(e.id) { mutableStateOf<Int?>(null) }
     val changed = !ro && (title.trim() != e.title || place.trim() != e.location.trim() || (e.notesEditable && notes != e.description))
     val fieldColors = TextFieldDefaults.colors(
         focusedContainerColor = cardColor(), unfocusedContainerColor = cardColor(), disabledContainerColor = cardColor(),
@@ -814,29 +816,35 @@ fun EventSheetContent(
                 dismissButton = { TextButton(onClick = { picker = null }) { Text("Отмена") } }
             ) { DatePicker(state) }
         }
-        "start", "end" -> {
-            val at = if (picker == "start") startAt else endAt
-            val state = rememberTimePickerState(initialHour = at.hour, initialMinute = at.minute, is24Hour = true)
+        "start", "end" -> key(picker) {
+            // Начало и конец — по очереди, одним запросом: конец открывается на новом начале
+            // плюс прежняя длительность.
             val which = picker
+            val s0 = startAt.hour * 60 + startAt.minute
+            val len = ((e.end - e.start) / 60000).toInt()
+            val from = if (which == "start") s0 else newStart ?: s0
+            val initial = if (which == "start") s0 else (from + len).coerceAtMost(23 * 60 + 59)
+            val state = rememberTimePickerState(initialHour = initial / 60, initialMinute = initial % 60, is24Hour = true)
+            val f = { m: Int -> "%02d:%02d".format(m / 60, m % 60) }
             AlertDialog(
-                onDismissRequest = { picker = null },
+                onDismissRequest = { picker = null; newStart = null },
                 title = { Text(if (which == "start") "Начало" else "Конец") },
                 confirmButton = {
                     TextButton(onClick = {
-                        val v = "%02d:%02d".format(state.hour, state.minute)
-                        if (which == "start") {
-                            // Начало двигает всё мероприятие (длительность прежняя), затем — конец.
-                            if (state.hour * 60 + state.minute != startAt.hour * 60 + startAt.minute) onEdit(mapOf("time" to v), "Начало: $v")
-                            picker = "end"
-                        } else {
+                        val m = state.hour * 60 + state.minute
+                        if (which == "start") { newStart = m; picker = "end" }
+                        else {
                             picker = null
-                            val s0 = startAt.hour * 60 + startAt.minute
-                            if (state.hour * 60 + state.minute <= s0) onEdit(emptyMap(), "Конец раньше начала")
-                            else if (v != "%02d:%02d".format(endAt.hour, endAt.minute)) onEdit(mapOf("end" to v), "До $v")
+                            val st = newStart; newStart = null
+                            val body = mutableMapOf<String, Any>()
+                            if (st != null && st != s0) body["time"] = f(st)
+                            if (m <= from) { onEdit(emptyMap(), "Конец раньше начала"); return@TextButton }
+                            if (m != from + len) body["end"] = f(m)
+                            if (body.isNotEmpty()) onEdit(body, "${f(from)}–${f(m)}")
                         }
                     }) { Text(if (which == "start") "Дальше" else "Готово") }
                 },
-                dismissButton = { TextButton(onClick = { picker = null }) { Text("Отмена") } },
+                dismissButton = { TextButton(onClick = { picker = null; newStart = null }) { Text("Отмена") } },
                 text = { TimePicker(state) }
             )
         }

@@ -555,10 +555,10 @@ fun NowScreen(resumeTick: Int, snackbar: SnackbarHostState, labels: List<String>
                 api.attach(t.id, id); Usage.log(context, "task.attach", "via" to "sheet")
                 eventChanged(e.copy(tasks = e.tasks + EventTask(t.id, t.title, t.sphere, t.sub)))
                 val r = snackbar.showSnackbar("К мероприятию: ${t.title}", actionLabel = "Отменить", duration = SnackbarDuration.Short)
-                if (r == SnackbarResult.ActionPerformed) {
+                if (r == SnackbarResult.ActionPerformed) runCatching {
                     api.patchRaw(t.id, JSONObject().put("event", JSONObject.NULL).put("due", t.due ?: JSONObject.NULL).put("time", t.time ?: JSONObject.NULL))
                     eventChanged(e)
-                }
+                }.onFailure { snackbar.showSnackbar("Не получилось отменить") }
             } catch (x: kotlinx.coroutines.CancellationException) { throw x } catch (x: Exception) {
                 snackbar.showSnackbar(if (Outbox.isOffline(x)) "Нет сети — дело не прикреплено" else (x.message ?: "Не получилось").replaceFirstChar { it.uppercase() })
             }
@@ -571,7 +571,7 @@ fun NowScreen(resumeTick: Int, snackbar: SnackbarHostState, labels: List<String>
                 api.attach(t.id, null); Usage.log(context, "task.detach")
                 eventChanged(e.copy(tasks = e.tasks.filter { it.id != t.id }))
                 val r = snackbar.showSnackbar("Дело откреплено", actionLabel = "Отменить", duration = SnackbarDuration.Short)
-                if (r == SnackbarResult.ActionPerformed) { api.attach(t.id, id); eventChanged(e) }
+                if (r == SnackbarResult.ActionPerformed) runCatching { api.attach(t.id, id); eventChanged(e) }.onFailure { snackbar.showSnackbar("Не получилось отменить") }
             } catch (x: kotlinx.coroutines.CancellationException) { throw x } catch (x: Exception) {
                 snackbar.showSnackbar(if (Outbox.isOffline(x)) "Нет сети — дело не откреплено" else (x.message ?: "Не получилось").replaceFirstChar { it.uppercase() })
             }
@@ -779,7 +779,7 @@ fun NowScreen(resumeTick: Int, snackbar: SnackbarHostState, labels: List<String>
                     onEdit = { body, msg -> eventEdit(e, body, msg) },
                     onAttach = { t -> eventAttach(e, t) },
                     onDetach = { t -> eventDetach(e, t) },
-                    onOpenTask = { id -> openTasks.find { it.id == id }?.let { t -> openEvent = null; open = t to "event" } }
+                    onOpenTask = { id -> openTasks.find { it.id == id }?.let { t -> openEvent = null; open = t to "event" } ?: scope.launch { snackbar.showSnackbar("Дело не в списке — обновите") } }
                 )
             }
         }
