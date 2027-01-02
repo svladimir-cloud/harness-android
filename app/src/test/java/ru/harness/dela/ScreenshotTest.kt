@@ -222,7 +222,7 @@ class ScreenshotTest {
 
     // --- Идеи
     @Test fun ideas() = shot("05-ideas") { frame(2) { IdeasContent(ideas, "", {}, null, {}, {}) } }
-    @Test fun ideas_tag() = shot("05c-ideas-tag") { frame(2) { IdeasContent(ideas, "", {}, null, {}, {}, initialTag = "подарки") } }
+    @Test fun ideas_tag() = shot("05d-ideas-tag") { frame(2) { IdeasContent(ideas, "", {}, null, {}, {}, initialTag = "подарки") } }
     @Test fun ideas_filtered() = shot("05b-ideas-sphere") { frame(2) { IdeasContent(ideas, "", {}, null, {}, {}, initialSphere = "Преподавание") } }
     @Test fun ideas_empty() = shot("05c-ideas-empty") { frame(2) { IdeasContent(emptyList(), "", {}, null, {}, {}) } }
 

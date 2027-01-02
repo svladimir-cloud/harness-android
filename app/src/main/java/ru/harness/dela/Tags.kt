@@ -13,7 +13,7 @@ import androidx.compose.ui.unit.dp
 
 // Метки — «#слово» в тексте или заметке дела, у идеи ещё поле tag. Без сервера: показ и фильтр
 // (как в вебе, шаг 3 плана, п. 6).
-private val TAG_RE = Regex("""(^|[\s(,;])#([\p{L}\p{N}_-]{2,30})""")
+private val TAG_RE = Regex("""(^|[\s(,;«"'\[])#([\p{L}\p{N}_-]{2,30})(?![\p{L}\p{N}_-])""")
 
 fun tagsIn(vararg texts: String?): List<String> =
     texts.flatMap { t -> TAG_RE.findAll(t.orEmpty()).map { it.groupValues[2].lowercase() }.toList() }.distinct()

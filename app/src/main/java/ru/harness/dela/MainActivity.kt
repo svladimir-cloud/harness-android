@@ -715,7 +715,10 @@ fun IdeasContent(
     var tagPicked by remember { mutableStateOf(initialTag) }
     val tagList = remember(list) { tagCounts(list, ::ideaTags) }
     val tag = tagPicked?.takeIf { t -> tagList.any { it.first == t } }
-    val searched = (if (query.isBlank()) list else list.filter { it.text.contains(query, ignoreCase = true) || it.label.contains(query, ignoreCase = true) })
+    // Метки больше нет ни у одной идеи — фильтр снимается, а не ждёт её возвращения.
+    LaunchedEffect(tag, tagPicked) { if (tag == null && tagPicked != null) tagPicked = null }
+    val qt = query.removePrefix("#")
+    val searched = (if (query.isBlank()) list else list.filter { it.text.contains(query, ignoreCase = true) || it.label.contains(query, ignoreCase = true) || (qt.isNotBlank() && ideaTags(it).any { g -> g.contains(qt, ignoreCase = true) }) })
         .filter { tag == null || tag in ideaTags(it) }
     val bySphere = searched.groupBy { it.sphere }
     val tiles = query.isBlank() && tag == null && bySphere.size > 1
