@@ -360,8 +360,16 @@ class ScreenshotTest {
     // Карточка мероприятия: нажатие на событие под заголовком «Сейчас».
     @Test fun event_sheet() = shot("05l-event-sheet") {
         val e = Event("ИИИБ-21 лек", System.currentTimeMillis() + 3_600_000, System.currentTimeMillis() + 9_000_000, false, "Учёба", null,
-            "ауд. 305", "Дисциплина: Безопасность сетей\nПреподаватель: Петров П. П.\nКурс: https://example.org/course", "Учёба")
-        overScrim({ now() }) { BottomSheetSurface { EventSheetContent(e) {} } }
+            "ауд. 305", "Дисциплина: Безопасность сетей\nПреподаватель: Петров П. П.\nКурс: https://example.org/course", "Учёба",
+            id = "i1", repeat = "каждую неделю: вт, чт")
+        overScrim({ now() }) { BottomSheetSurface { EventSheetContent(e, {}) } }
+    }
+    // Своё мероприятие: поля правятся, «Повтор», прикреплённые дела.
+    @Test fun event_sheet_edit() = shot("05m-event-edit") {
+        val e = Event("Совещание кафедры", System.currentTimeMillis() + 3_600_000, System.currentTimeMillis() + 9_000_000, false, "Учёба", null,
+            "ауд. 214", "Взять отчёт за семестр", "Учёба", id = "g1", editable = true, notesEditable = true, repeat = "раз в 2 недели: пн",
+            tasks = listOf(EventTask(7, "Распечатать повестку", "Учёба", null), EventTask(8, "Собрать подписи", "Учёба", null)))
+        overScrim({ now() }) { BottomSheetSurface { EventSheetContent(e, {}, listOf("Учёба", "Личное"), labels) } }
     }
     // Удаление повторяющегося дела: выбор, как в Google Календаре.
     @Test fun scope_delete() = shot("05k-scope-delete") {

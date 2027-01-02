@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Delete
@@ -45,6 +46,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import java.time.LocalDate
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -288,7 +290,7 @@ fun TaskSheetContent(
         Row(verticalAlignment = Alignment.CenterVertically) {
             SphereDot(t.sphere, t.sub, 12.dp)
             Spacer(Modifier.width(8.dp))
-            Text(listOfNotNull(t.label, t.repeat?.let { "↻ ${repeatLabel(it)}" }, if (isOverdue(t)) "просрочено" else null).joinToString(" · "),
+            Text(listOfNotNull(t.label, t.repeat?.let { "↻ ${repeatLabel(it)}" }, t.event?.title?.let { "📅 $it" }, if (isOverdue(t)) "просрочено" else null).joinToString(" · "),
                 style = MaterialTheme.typography.labelLarge, color = if (isOverdue(t)) c.error else c.onSurfaceVariant)
         }
         Spacer(Modifier.height(4.dp))
@@ -702,28 +704,186 @@ fun ScopeChoice(kind: String, onPick: (String?) -> Unit) {
 }
 
 // Карточка мероприятия: время, место и описание (там предмет, преподаватель, ссылки). Только просмотр.
+// Лист мероприятия (как карточка в вебе): у основного календаря правятся название, место,
+// заметки, дата, время и сфера; у календаря только для чтения — замок и те же строки без правки.
+// Дела — прикрепить (срок — день мероприятия) и открепить. Сеть — снаружи.
 @Composable
-fun EventSheetContent(e: Event, onLink: (String) -> Unit) {
+fun EventSheetContent(
+    e: Event, onLink: (String) -> Unit,
+    recent: List<String> = emptyList(), all: List<String> = emptyList(),
+    candidates: List<Task> = emptyList(),
+    onEdit: (Map<String, Any>, String) -> Unit = { _, _ -> },
+    onAttach: (Task) -> Unit = {}, onDetach: (EventTask) -> Unit = {}, onOpenTask: (Int) -> Unit = {}
+) {
     val c = MaterialTheme.colorScheme
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    val ro = !e.editable
+    val night = !e.allDay && java.time.Instant.ofEpochMilli(e.start).atZone(java.time.ZoneId.systemDefault()).toLocalDate() != java.time.Instant.ofEpochMilli(e.end - 1).atZone(java.time.ZoneId.systemDefault()).toLocalDate()
+    val zone = java.time.ZoneId.systemDefault()
+    val startAt = java.time.Instant.ofEpochMilli(e.start).atZone(zone)
+    val endAt = java.time.Instant.ofEpochMilli(e.end).atZone(zone)
+    val ymd = startAt.toLocalDate().toString()
+    var title by remember(e.id, e.title) { mutableStateOf(e.title) }
+    var place by remember(e.id, e.location) { mutableStateOf(e.location) }
+    var notes by remember(e.id, e.description) { mutableStateOf(e.description) }
+    var picker by remember(e.id) { mutableStateOf<String?>(null) }
+    val changed = !ro && (title.trim() != e.title || place.trim() != e.location.trim() || (e.notesEditable && notes != e.description))
+    val fieldColors = TextFieldDefaults.colors(
+        focusedContainerColor = cardColor(), unfocusedContainerColor = cardColor(), disabledContainerColor = cardColor(),
+        focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent, disabledIndicatorColor = Color.Transparent,
+        disabledTextColor = c.onSurface
+    )
+    Column {
         Row(verticalAlignment = Alignment.CenterVertically) {
             e.sphere?.let { SphereDot(it, e.sub); Spacer(Modifier.width(8.dp)) }
-            Text("Мероприятие" + (e.label?.let { " · $it" } ?: ""), style = MaterialTheme.typography.labelLarge, color = c.onSurfaceVariant)
+            Text("Мероприятие" + (e.label?.let { " · $it" } ?: ""), style = MaterialTheme.typography.labelLarge, color = c.onSurfaceVariant, modifier = Modifier.weight(1f))
+            if (ro) Icon(Icons.Filled.Lock, "Только для чтения", Modifier.size(18.dp), tint = c.onSurfaceVariant)
         }
-        Text(e.title, style = MaterialTheme.typography.headlineSmall)
-        Text(eventWhen(e), style = MaterialTheme.typography.titleMedium)
-        if (e.location.isNotBlank()) Text("Место: ${e.location}", style = MaterialTheme.typography.bodyLarge)
-        if (e.description.isNotBlank()) Surface(color = c.surfaceContainerHigh, shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp)) {
-            androidx.compose.foundation.text.selection.SelectionContainer {
-                Text(e.description, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.fillMaxWidth().padding(16.dp))
-            }
-        } else Text("Описания нет", style = MaterialTheme.typography.bodyMedium, color = c.onSurfaceVariant)
+        Spacer(Modifier.height(4.dp))
+        TextField(
+            value = title, onValueChange = { title = it.replace("\n", " ") }, readOnly = ro,
+            textStyle = MaterialTheme.typography.headlineSmall, modifier = Modifier.fillMaxWidth(),
+            colors = TextFieldDefaults.colors(focusedContainerColor = Color.Transparent, unfocusedContainerColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent, focusedIndicatorColor = if (ro) Color.Transparent else c.primary)
+        )
+        Spacer(Modifier.height(8.dp))
+        val n = 3 + (if (e.repeat != null) 1 else 0)
+        var i = 0
+        EventRow("Дата", ruDate(ymd), i++, n, if (ro) null else ({ picker = "date" }))
+        Spacer(Modifier.height(2.dp))
+        EventRow("Время", if (e.allDay) "весь день" else eventWhen(e), i++, n, if (ro || e.allDay || night) null else ({ picker = "start" }))
+        Spacer(Modifier.height(2.dp))
+        e.repeat?.let { EventRow("Повтор", it.replaceFirstChar { ch -> ch.uppercase() }, i++, n, null); Spacer(Modifier.height(2.dp)) }
+        TextField(
+            value = place, onValueChange = { place = it.replace("\n", " ") }, readOnly = ro, singleLine = true,
+            placeholder = { if (!ro) Text("Место") }, leadingIcon = { Text("📍") },
+            modifier = Modifier.fillMaxWidth(), shape = segmentShape(i, n), colors = fieldColors
+        )
+        TextField(
+            value = notes, onValueChange = { notes = it }, readOnly = ro || !e.notesEditable, placeholder = { if (!ro && e.notesEditable) Text("Заметки: что взять, о чём спросить") },
+            trailingIcon = if (!ro && !e.notesEditable) ({ Icon(Icons.Filled.Lock, "Описание с оформлением — правится в Google Календаре", Modifier.size(18.dp)) }) else null,
+            modifier = Modifier.fillMaxWidth().padding(top = 8.dp), minLines = 2, shape = RoundedCornerShape(16.dp), colors = fieldColors
+        )
+        if (changed) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+            TextButton(onClick = { title = e.title; place = e.location; notes = e.description }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Отмена") }
+            TextButton(onClick = {
+                val body = mutableMapOf<String, Any>()
+                if (title.trim() != e.title) body["title"] = title.trim()
+                if (place.trim() != e.location.trim()) body["location"] = place.trim()
+                if (e.notesEditable && notes != e.description) { body["notes"] = notes; body["notesBase"] = e.description }
+                onEdit(body, "Сохранено")
+            }, enabled = title.isNotBlank(), modifier = Modifier.heightIn(min = 48.dp)) { Text("Сохранить") }
+        }
         eventLinks(e).forEach { u ->
-            OutlinedButton(onClick = { onLink(u) }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+            OutlinedButton(onClick = { onLink(u) }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp).heightIn(min = 48.dp)) {
                 Text("Открыть ${u.substringAfter("://").substringBefore('/')}", maxLines = 1)
             }
         }
+
+        SectionTitle("Дела", e.tasks.size.takeIf { it > 0 })
+        e.tasks.forEachIndexed { j, t ->
+            Surface(onClick = { onOpenTask(t.id) }, shape = segmentShape(j, e.tasks.size + 1), color = cardColor(), modifier = Modifier.fillMaxWidth().padding(bottom = 2.dp)) {
+                Row(Modifier.heightIn(min = 52.dp).padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    SphereDot(t.sphere, t.sub); Spacer(Modifier.width(12.dp))
+                    Text(t.title, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+                    IconButton(onClick = { onDetach(t) }, modifier = Modifier.size(48.dp)) { Icon(Icons.Filled.Close, "Открепить", Modifier.size(20.dp)) }
+                }
+            }
+        }
+        if (e.id != null) Surface(onClick = { picker = "attach" }, shape = segmentShape(e.tasks.size, e.tasks.size + 1), color = cardColor(), modifier = Modifier.fillMaxWidth()) {
+            Row(Modifier.heightIn(min = 52.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("+ Прикрепить дело", style = MaterialTheme.typography.bodyLarge, color = c.primary)
+            }
+        }
+
+        if (!ro) {
+            SectionTitle("Сфера")
+            SpherePicker(e.label, recent, all, allowAuto = false) { l -> l?.let { if (it != e.label) onEdit(mapOf("sphere" to it), "Сфера: $it") } }
+        } else e.label?.let { SectionTitle("Сфера"); EventRow("Сфера", it, 0, 1, null) }
     }
+
+    when (picker) {
+        "date" -> {
+            val state = rememberDatePickerState(initialSelectedDateMillis = LocalDate.parse(ymd).atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli())
+            DatePickerDialog(
+                onDismissRequest = { picker = null },
+                confirmButton = {
+                    TextButton(onClick = {
+                        picker = null
+                        state.selectedDateMillis?.let { ms -> val d = Instant.ofEpochMilli(ms).atZone(ZoneOffset.UTC).toLocalDate().toString(); if (d != ymd) onEdit(mapOf("date" to d), "Перенесено: ${ruDate(d)}") }
+                    }) { Text("Перенести") }
+                },
+                dismissButton = { TextButton(onClick = { picker = null }) { Text("Отмена") } }
+            ) { DatePicker(state) }
+        }
+        "start", "end" -> {
+            val at = if (picker == "start") startAt else endAt
+            val state = rememberTimePickerState(initialHour = at.hour, initialMinute = at.minute, is24Hour = true)
+            val which = picker
+            AlertDialog(
+                onDismissRequest = { picker = null },
+                title = { Text(if (which == "start") "Начало" else "Конец") },
+                confirmButton = {
+                    TextButton(onClick = {
+                        val v = "%02d:%02d".format(state.hour, state.minute)
+                        if (which == "start") {
+                            // Начало двигает всё мероприятие (длительность прежняя), затем — конец.
+                            if (state.hour * 60 + state.minute != startAt.hour * 60 + startAt.minute) onEdit(mapOf("time" to v), "Начало: $v")
+                            picker = "end"
+                        } else {
+                            picker = null
+                            val s0 = startAt.hour * 60 + startAt.minute
+                            if (state.hour * 60 + state.minute <= s0) onEdit(emptyMap(), "Конец раньше начала")
+                            else if (v != "%02d:%02d".format(endAt.hour, endAt.minute)) onEdit(mapOf("end" to v), "До $v")
+                        }
+                    }) { Text(if (which == "start") "Дальше" else "Готово") }
+                },
+                dismissButton = { TextButton(onClick = { picker = null }) { Text("Отмена") } },
+                text = { TimePicker(state) }
+            )
+        }
+        "attach" -> {
+            var q by remember { mutableStateOf("") }
+            val list = candidates.filter { q.isBlank() || it.title.contains(q, ignoreCase = true) }.take(50)
+            AlertDialog(
+                onDismissRequest = { picker = null },
+                title = { Text("Прикрепить дело") },
+                text = {
+                    Column {
+                        TextField(value = q, onValueChange = { q = it }, placeholder = { Text("Поиск") }, singleLine = true, modifier = Modifier.fillMaxWidth(), colors = fieldColors, shape = RoundedCornerShape(16.dp))
+                        Spacer(Modifier.height(8.dp))
+                        if (list.isEmpty()) Text("Нет подходящих открытых дел", color = c.onSurfaceVariant)
+                        LazyColumn(Modifier.heightIn(max = 360.dp)) {
+                            items(list.size) { k ->
+                                val t = list[k]
+                                Surface(onClick = { picker = null; onAttach(t) }, color = Color.Transparent, modifier = Modifier.fillMaxWidth()) {
+                                    Row(Modifier.heightIn(min = 48.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                                        SphereDot(t.sphere, t.sub); Spacer(Modifier.width(12.dp))
+                                        Column(Modifier.weight(1f)) {
+                                            Text(t.title, style = MaterialTheme.typography.bodyLarge)
+                                            Text(listOfNotNull(t.label, t.due?.let { ruDate(it) }).joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                confirmButton = { TextButton(onClick = { picker = null }) { Text("Закрыть") } }
+            )
+        }
+    }
+}
+
+// Строка мероприятия: подпись и значение; без действия — только для чтения.
+@Composable
+private fun EventRow(label: String, value: String, i: Int, n: Int, onClick: (() -> Unit)?) {
+    val content: @Composable () -> Unit = {
+        Row(Modifier.heightIn(min = 56.dp).padding(start = 16.dp, end = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.width(80.dp))
+            Text(value, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+        }
+    }
+    if (onClick != null) Surface(onClick = onClick, shape = segmentShape(i, n), color = cardColor(), modifier = Modifier.fillMaxWidth()) { content() }
+    else Surface(shape = segmentShape(i, n), color = cardColor(), modifier = Modifier.fillMaxWidth()) { content() }
 }
 
 fun eventWhen(e: Event): String {

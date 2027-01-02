@@ -62,7 +62,9 @@ data class Task(
     val steps: List<Step> = emptyList(),
     val step: Step? = null,
     val stepsDone: Int = 0,
-    val waitUntil: String? = null
+    val waitUntil: String? = null,
+    // Мероприятие, к которому прикреплено дело (срок — его день); null — не прикреплено.
+    val event: EventRef? = null
 ) {
     // Текущий шаг (первый несделанный) отмечен сделанным — новый список шагов.
     fun withCurrentStepDone(): List<Step> {
@@ -92,7 +94,8 @@ data class Task(
             steps = (o.optJSONArray("steps") ?: JSONArray()).map { Step.from(it) },
             step = o.optJSONObject("step")?.let { Step.from(it) },
             stepsDone = o.optInt("stepsDone"),
-            waitUntil = o.optStringOrNull("waitUntil")
+            waitUntil = o.optStringOrNull("waitUntil"),
+            event = o.optJSONObject("event")?.let { EventRef.from(it) }
         )
     }
 }
@@ -101,11 +104,28 @@ data class Group(val key: String, val title: String, val items: List<Task>)
 
 data class Event(
     val title: String, val start: Long, val end: Long, val allDay: Boolean, val sphere: String?, val sub: String?,
-    val location: String = "", val description: String = "", val label: String? = null
+    val location: String = "", val description: String = "", val label: String? = null,
+    val id: String? = null,
+    // Можно править (основной календарь); заметки — если описание без оформления.
+    val editable: Boolean = false, val notesEditable: Boolean = false,
+    // Повтор словами («каждую неделю: вт, чт»); null — разовое.
+    val repeat: String? = null,
+    // Прикреплённые открытые дела.
+    val tasks: List<EventTask> = emptyList()
 ) {
     companion object {
         fun from(e: JSONObject) = Event(e.optString("title"), e.optLong("start"), e.optLong("end"), e.optBoolean("allDay"), e.optStringOrNull("sphere"), e.optStringOrNull("sub"),
-            e.optString("location"), e.optString("description"), e.optStringOrNull("label"))
+            e.optString("location"), e.optString("description"), e.optStringOrNull("label"),
+            e.optStringOrNull("id"), e.optBoolean("editable"), e.optBoolean("notesEditable"), e.optStringOrNull("repeat"),
+            (e.optJSONArray("tasks") ?: JSONArray()).map { EventTask(it.getInt("id"), it.optString("title"), it.optString("sphere"), it.optStringOrNull("sub")) })
+    }
+}
+
+data class EventTask(val id: Int, val title: String, val sphere: String, val sub: String?)
+
+data class EventRef(val id: String, val title: String?, val start: Long?, val allDay: Boolean) {
+    companion object {
+        fun from(o: JSONObject) = EventRef(o.optString("id"), o.optStringOrNull("title"), if (o.isNull("start")) null else o.optLong("start"), o.optBoolean("allDay"))
     }
 }
 
@@ -305,6 +325,14 @@ class Api(private val context: Context) {
     suspend fun setTitle(id: Int, title: String): Task = patch(id, JSONObject().put("title", title))
 
     suspend fun patchRaw(id: Int, body: JSONObject): Task = patch(id, body)
+
+    // Дело к мероприятию (срок — его день) или null — открепить.
+    suspend fun attach(id: Int, eventId: String?): Task = patch(id, JSONObject().put("event", eventId ?: JSONObject.NULL))
+
+    // Правка мероприятия основного календаря: только переданные поля.
+    suspend fun editEvent(id: String, body: JSONObject): Event = withContext(Dispatchers.IO) {
+        Event.from(request("PATCH", "/calendar/events/${java.net.URLEncoder.encode(id, "UTF-8").replace("+", "%20")}", body).getJSONObject("event"))
+    }
 
     private suspend fun patch(id: Int, body: JSONObject): Task = withContext(Dispatchers.IO) {
         Task.from(request("PATCH", "/tasks/$id", body).getJSONObject("task"))

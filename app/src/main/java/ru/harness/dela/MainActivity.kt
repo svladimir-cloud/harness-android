@@ -531,6 +531,52 @@ fun NowScreen(resumeTick: Int, snackbar: SnackbarHostState, labels: List<String>
 
     // Повторяющееся дело: сначала спросить, к чему применить (как в Google Календаре).
     var openEvent by remember { mutableStateOf<Event?>(null) }
+    // Мероприятие: правка (только основной календарь), дела к нему. Ответ сервера — в лист сразу,
+    // затем свежий список и день.
+    fun eventChanged(ev: Event) { if (openEvent?.id == ev.id) openEvent = ev; reload(true); scope.launch { loadDay() } }
+    fun eventEdit(e: Event, body: Map<String, Any>, msg: String) {
+        val id = e.id ?: return
+        if (body.isEmpty()) { scope.launch { snackbar.showSnackbar(msg) }; return }
+        scope.launch {
+            try {
+                val r = api.editEvent(id, JSONObject(body))
+                Usage.log(context, "event.edit", "fields" to body.keys.filter { it != "notesBase" }.sorted().joinToString(","))
+                eventChanged(r.copy(tasks = if (r.tasks.isEmpty()) e.tasks else r.tasks))
+                snackbar.showSnackbar(msg)
+            } catch (x: kotlinx.coroutines.CancellationException) { throw x } catch (x: Exception) {
+                snackbar.showSnackbar(if (Outbox.isOffline(x)) "Нет сети — мероприятие не изменено" else (x.message ?: "Не получилось").replaceFirstChar { it.uppercase() })
+            }
+        }
+    }
+    fun eventAttach(e: Event, t: Task) {
+        val id = e.id ?: return
+        scope.launch {
+            try {
+                api.attach(t.id, id); Usage.log(context, "task.attach", "via" to "sheet")
+                eventChanged(e.copy(tasks = e.tasks + EventTask(t.id, t.title, t.sphere, t.sub)))
+                val r = snackbar.showSnackbar("К мероприятию: ${t.title}", actionLabel = "Отменить", duration = SnackbarDuration.Short)
+                if (r == SnackbarResult.ActionPerformed) {
+                    api.patchRaw(t.id, JSONObject().put("event", JSONObject.NULL).put("due", t.due ?: JSONObject.NULL).put("time", t.time ?: JSONObject.NULL))
+                    eventChanged(e)
+                }
+            } catch (x: kotlinx.coroutines.CancellationException) { throw x } catch (x: Exception) {
+                snackbar.showSnackbar(if (Outbox.isOffline(x)) "Нет сети — дело не прикреплено" else (x.message ?: "Не получилось").replaceFirstChar { it.uppercase() })
+            }
+        }
+    }
+    fun eventDetach(e: Event, t: EventTask) {
+        val id = e.id ?: return
+        scope.launch {
+            try {
+                api.attach(t.id, null); Usage.log(context, "task.detach")
+                eventChanged(e.copy(tasks = e.tasks.filter { it.id != t.id }))
+                val r = snackbar.showSnackbar("Дело откреплено", actionLabel = "Отменить", duration = SnackbarDuration.Short)
+                if (r == SnackbarResult.ActionPerformed) { api.attach(t.id, id); eventChanged(e) }
+            } catch (x: kotlinx.coroutines.CancellationException) { throw x } catch (x: Exception) {
+                snackbar.showSnackbar(if (Outbox.isOffline(x)) "Нет сети — дело не откреплено" else (x.message ?: "Не получилось").replaceFirstChar { it.uppercase() })
+            }
+        }
+    }
     val uriHandler = androidx.compose.ui.platform.LocalUriHandler.current
     var scopeAsk by remember { mutableStateOf<Pair<String, (String) -> Unit>?>(null) }
     fun withScope(t: Task, kind: String, ask: Boolean, go: (String) -> Unit) {
@@ -726,7 +772,15 @@ fun NowScreen(resumeTick: Int, snackbar: SnackbarHostState, labels: List<String>
             containerColor = MaterialTheme.colorScheme.surfaceContainerLow
         ) {
             Column(Modifier.verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, bottom = 20.dp)) {
-                EventSheetContent(e) { u -> uriHandler.openUri(u) }
+                val openTasks = data?.groups?.flatMap { it.items }.orEmpty()
+                EventSheetContent(
+                    e, { u -> uriHandler.openUri(u) }, Prefs.recentSpheres(context), labels,
+                    candidates = openTasks.filter { it.series == null && it.event == null && e.tasks.none { x -> x.id == it.id } }.distinctBy { it.id },
+                    onEdit = { body, msg -> eventEdit(e, body, msg) },
+                    onAttach = { t -> eventAttach(e, t) },
+                    onDetach = { t -> eventDetach(e, t) },
+                    onOpenTask = { id -> openTasks.find { it.id == id }?.let { t -> openEvent = null; open = t to "event" } }
+                )
             }
         }
     }
