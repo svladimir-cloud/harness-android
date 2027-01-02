@@ -198,7 +198,7 @@ fun PlanItemSheet(i: PlanItem, busy: Boolean, onTime: (String?) -> Unit, onLen: 
 }
 
 class FocusActions(
-    val onDay: () -> Unit = {}, val onPick: () -> Unit = {},
+    val onPick: () -> Unit = {},
     val onOk: (PlanItem) -> Unit = {}, val onItemDone: (PlanItem) -> Unit = {}, val onItem: (PlanItem) -> Unit = {},
     val onTimer: () -> Unit = {}, val onOther: () -> Unit = {}, val onBreakdown: (Task) -> Unit = {},
     val onSteps: (Task, List<Step>, String, String?) -> Boolean = { _, _, _, _ -> true },
@@ -216,10 +216,7 @@ fun FocusContent(
     fun left(e: Event) = "до ${hm.format(Date(e.end))}, ещё ${durText(((e.end - now + 59_999) / 60_000).toInt().coerceAtLeast(1))}"
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, bottom = 120.dp)) {
         ScreenHeader("Одно дело", fullDate(plan?.date ?: java.time.LocalDate.now().toString()), onFeedback) {
-            Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilledTonalButton(onClick = actions.onDay, modifier = Modifier.heightIn(min = 48.dp)) { Text("Весь день") }
-                FilledTonalButton(onClick = actions.onPick, modifier = Modifier.heightIn(min = 48.dp)) { Text("+ Взять дело") }
-            }
+            FilledTonalButton(onClick = actions.onPick, modifier = Modifier.padding(top = 8.dp).heightIn(min = 48.dp)) { Text("+ Взять дело") }
         }
         error?.let { StatusBanner(it) }
         if (plan == null) return@Column

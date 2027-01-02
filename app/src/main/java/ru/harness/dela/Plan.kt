@@ -76,7 +76,6 @@ fun eventKey(e: Event): String = "${e.start}/${e.title}"
 
 // «Одно дело» переживает смену вкладки: таймер, порядок очереди, отложенное мероприятие.
 object FocusState {
-    var open by mutableStateOf(false)
     var timerEnd by mutableStateOf(0L)
     var order by mutableStateOf<List<String>>(emptyList())
     var skippedEvent by mutableStateOf<String?>(null)

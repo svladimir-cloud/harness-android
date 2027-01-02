@@ -28,7 +28,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
@@ -114,11 +113,10 @@ fun DayContent(
     onFeedback: (() -> Unit)?,
     hour: Dp = 60.dp,
     refreshing: Boolean = false,
-    // План дня: блоки в календаре, несделанное раньше, «Взять дело», «Одно дело».
+    // План дня: блоки в календаре, несделанное раньше, «Взять дело».
     plan: DayPlan? = null,
     onPick: (() -> Unit)? = null,
     onLeft: () -> Unit = {},
-    onFocus: (() -> Unit)? = null,
     onPlanItem: (PlanItem) -> Unit = {},
     onPlanDone: (PlanItem) -> Unit = {},
     onPlanMove: (PlanItem, Int) -> Unit = { _, _ -> }
@@ -151,8 +149,6 @@ fun DayContent(
                 FilledTonalIconButton(onClick = { onShift(-1) }) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, "Предыдущий день") }
                 TextButton(onClick = onToday, enabled = day != today) { Text("Сегодня") }
                 FilledTonalIconButton(onClick = { onShift(1) }) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, "Следующий день") }
-                Spacer(Modifier.weight(1f))
-                onFocus?.let { FilledTonalButton(onClick = it, modifier = Modifier.heightIn(min = 48.dp)) { Text("Одно дело") } }
             }
         }
         // Идёт обновление с сервера — тонкая полоса; на экране уже сохранённый день.
