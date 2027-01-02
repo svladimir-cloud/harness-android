@@ -98,7 +98,8 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-// Вкладки: 0 — «Сейчас», 1 — «Запись» (чат), 2 — «Идеи», 3 — «Настройки», 4 — «День» (в меню — вторым).
+// Вкладки: 0 — «Сейчас», 1 — «Запись» (чат), 2 — «Идеи», 3 — «Настройки», 4 — «День», 5 — «Одно дело» (в меню —
+// вторым и третьим).
 @Composable
 fun AppRoot(resumeTick: Int) {
     val context = LocalContext.current
@@ -110,7 +111,7 @@ fun AppRoot(resumeTick: Int) {
     val snackbar = remember { SnackbarHostState() }
     val capture = remember { CaptureController() }
     val actions = remember { ChatActions(context) }
-    val screen = listOf("now", "chat", "ideas", "settings", "day")[tab]
+    val screen = listOf("now", "chat", "ideas", "settings", "day", "focus")[tab]
     var labels by remember { mutableStateOf(sphereLabels(Api(context))) }
 
     LaunchedEffect(tab) { Usage.log(context, "screen.$screen") }
@@ -145,7 +146,7 @@ fun AppRoot(resumeTick: Int) {
     AppFrame(
         tab = tab, onTab = { tab = it }, snackbar = snackbar,
         fab = {
-            if (tab == 0 || tab == 2 || tab == 4) CaptureFab {
+            if (tab == 0 || tab == 2 || tab == 4 || tab == 5) CaptureFab {
                 // С «Идей» — запись идеей, с «Сейчас» — пусть решит сервер.
                 if (capture.text.isBlank() && capture.question == null) capture.idea = tab == 2
                 Usage.log(context, "capture.open", "source" to "app")
@@ -165,6 +166,7 @@ fun AppRoot(resumeTick: Int) {
             )
             2 -> IdeasScreen(resumeTick + reloadTick, snackbar, onFeedback)
             4 -> NowScreen(resumeTick + reloadTick, snackbar, labels, onFeedback, dayMode = true)
+            5 -> NowScreen(resumeTick + reloadTick, snackbar, labels, onFeedback, dayMode = true, focus = true)
             else -> SettingsScreen(onSaved = { tab = 0 }, onFeedback = onFeedback)
         }
     }
@@ -193,7 +195,7 @@ fun ChatScreen(
 // --- «Сейчас» -----------------------------------------------------------------
 
 @Composable
-fun NowScreen(resumeTick: Int, snackbar: SnackbarHostState, labels: List<String>, onFeedback: () -> Unit, dayMode: Boolean = false) {
+fun NowScreen(resumeTick: Int, snackbar: SnackbarHostState, labels: List<String>, onFeedback: () -> Unit, dayMode: Boolean = false, focus: Boolean = false) {
     val context = LocalContext.current
     val api = remember { Api(context) }
     val scope = rememberCoroutineScope()
@@ -625,7 +627,7 @@ fun NowScreen(resumeTick: Int, snackbar: SnackbarHostState, labels: List<String>
             else actions.onDone(t.copy(step = null))
         }
         val shownPlan = plan?.takeIf { it.date == day }
-        if (FocusState.open) {
+        if (focus) {
             // Раз в секунду: отсчёт и «ещё 25 мин». Наступил новый день — план уже за него.
             var now by remember { mutableStateOf(System.currentTimeMillis()) }
             LaunchedEffect(Unit) {
@@ -638,7 +640,7 @@ fun NowScreen(resumeTick: Int, snackbar: SnackbarHostState, labels: List<String>
             FocusContent(
                 shownPlan, planError ?: calError, now, FocusState.timerEnd, FocusState.order, FocusState.skippedEvent,
                 FocusActions(
-                    onDay = { FocusState.open = false }, onPick = { planNote = null; pickOpen = true; Usage.log(context, "day.pick") },
+                    onPick = { planNote = null; pickOpen = true; Usage.log(context, "day.pick") },
                     // «Готово» — текущий шаг, а у дела без шагов — само дело.
                     onOk = { i -> FocusState.timerEnd = 0; if (i.step == null && live(i.task).step != null) actions.onDone(live(i.task)) else planDone(i) },
                     // В строке виден текущий шаг — кружок отмечает его, как на «Сейчас».
@@ -657,7 +659,6 @@ fun NowScreen(resumeTick: Int, snackbar: SnackbarHostState, labels: List<String>
             plan = shownPlan,
             onPick = { planNote = null; pickOpen = true; Usage.log(context, "day.pick") },
             onLeft = { shownPlan?.left?.let { l -> planAct("day.plan_left", l.map { planBody(it.task.id, it.step?.id) }) { "Взято на сегодня" } } },
-            onFocus = { FocusState.open = true; day = todayStr; Usage.log(context, "day.focus") },
             onPlanItem = { planNote = null; itemKey = it.key }, onPlanDone = { planDone(it) },
             onPlanMove = { i, m -> planAct("day.plan_move", listOf(planBody(i.task.id, i.step?.id).put("time", planTime(m))), planSaid(i.task.id, i.step?.id)) },
             day = day, today = todayStr,

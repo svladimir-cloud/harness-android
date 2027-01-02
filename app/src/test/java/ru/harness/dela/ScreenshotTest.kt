@@ -339,7 +339,7 @@ class ScreenshotTest {
     }
     @Composable
     private fun planDay(day: String, left: Boolean = false) = DayContent(day, day, busyDay().groups.flatMap { it.items }.filter { it.due == day }, dayCal(day), null, 15 * 60 + 40, {}, {}, {}, {}, {}, {},
-        plan = plan(day, left = left), onPick = {}, onFocus = {})
+        plan = plan(day, left = left), onPick = {})
     @Composable
     private fun focus(p: DayPlan?, timer: Boolean = false, skipped: String? = null, error: String? = null) = System.currentTimeMillis().let { now ->
         FocusContent(p, error, now, if (timer) now + 872_000 else 0, emptyList(), skipped, FocusActions(), {})
@@ -352,11 +352,11 @@ class ScreenshotTest {
     @Test fun day_plan_item() = shot("21d-day-plan-item") {
         overScrim({ frame(4) { planDay(today.toString()) } }) { BottomSheetSurface { PlanItemSheet(plan(today.toString()).items[2], false, {}, {}, {}, {}, {}) } }
     }
-    @Test fun focus_step() = shot("22-focus") { frame(4) { focus(plan(today.toString()), timer = true) } }
-    @Test fun focus_event() = shot("22b-focus-event") { frame(4) { focus(plan(today.toString(), event = true)) } }
-    @Test fun focus_empty() = shot("22c-focus-empty") { frame(4) { focus(DayPlan(today.toString(), emptyList(), emptyList(), emptyList())) } }
-    @Test fun focus_dark() = shot("22d-focus-dark", dark = true) { frame(4) { focus(plan(today.toString(), event = true).let { it }, skipped = null) } }
-    @Test fun focus_error() = shot("22e-focus-error") { frame(4) { focus(null, error = "Нет сети — календарь не обновился") } }
+    @Test fun focus_step() = shot("22-focus") { frame(5) { focus(plan(today.toString()), timer = true) } }
+    @Test fun focus_event() = shot("22b-focus-event") { frame(5) { focus(plan(today.toString(), event = true)) } }
+    @Test fun focus_empty() = shot("22c-focus-empty") { frame(5) { focus(DayPlan(today.toString(), emptyList(), emptyList(), emptyList())) } }
+    @Test fun focus_dark() = shot("22d-focus-dark", dark = true) { frame(5) { focus(plan(today.toString(), event = true).let { it }, skipped = null) } }
+    @Test fun focus_error() = shot("22e-focus-error") { frame(5) { focus(null, error = "Нет сети — календарь не обновился") } }
     // Карточка мероприятия: нажатие на событие под заголовком «Сейчас».
     @Test fun event_sheet() = shot("05l-event-sheet") {
         val e = Event("ИИИБ-21 лек", System.currentTimeMillis() + 3_600_000, System.currentTimeMillis() + 9_000_000, false, "Учёба", null,
