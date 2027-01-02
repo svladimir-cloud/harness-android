@@ -151,7 +151,7 @@ private fun PickRow(title: String, meta: String?, t: Task, item: PlanItem?, step
 // Пункт дня: время, длительность, убрать, открыть дело.
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-fun PlanItemSheet(i: PlanItem, busy: Boolean, onTime: (String?) -> Unit, onLen: (Int) -> Unit, onRemove: () -> Unit, onDone: () -> Unit, onOpen: (() -> Unit)?) {
+fun PlanItemSheet(i: PlanItem, busy: Boolean, onTime: (String?) -> Unit, onLen: (Int) -> Unit, onRemove: () -> Unit, onDone: () -> Unit, onOpen: (() -> Unit)?, error: String? = null) {
     val c = MaterialTheme.colorScheme
     var picker by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxWidth()) {
@@ -178,6 +178,7 @@ fun PlanItemSheet(i: PlanItem, busy: Boolean, onTime: (String?) -> Unit, onLen: 
                 FilledTonalIconButton(onClick = { onLen(i.len + 15) }, enabled = !busy && i.len < 720) { Text("+", style = MaterialTheme.typography.titleLarge) }
             }
         }
+        error?.let { StatusBanner(it) }
         FlowRow(Modifier.padding(top = 20.dp).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(onClick = onDone, modifier = Modifier.heightIn(min = 48.dp)) { Text(if (i.done) "Вернуть" else "Сделано") }
             if (onOpen != null) FilledTonalButton(onClick = onOpen, modifier = Modifier.heightIn(min = 48.dp)) { Text("Открыть дело") }

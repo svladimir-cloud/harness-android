@@ -131,6 +131,16 @@ fun AppRoot(resumeTick: Int) {
         }
     }
     val listen = rememberVoiceInput(capture, "app")
+    // Таймер «Одного дела» — на любой вкладке. Приложение было закрыто и время давно вышло — молча.
+    LaunchedEffect(FocusState.timerEnd) {
+        val end = FocusState.timerEnd
+        if (end <= 0) return@LaunchedEffect
+        kotlinx.coroutines.delay((end - System.currentTimeMillis()).coerceAtLeast(0))
+        val late = System.currentTimeMillis() - end
+        Usage.log(context, "day.timer_end")
+        if (late < 120_000) scope.launch { snackbar.showSnackbar("15 минут прошло") }
+        FocusState.timerEnd = 0
+    }
 
     AppFrame(
         tab = tab, onTab = { tab = it }, snackbar = snackbar,
@@ -237,13 +247,27 @@ fun NowScreen(resumeTick: Int, snackbar: SnackbarHostState, labels: List<String>
     // подбирает сервер); отметки дел и шагов — обычным путём, с очередью.
     var plan by remember { mutableStateOf<DayPlan?>(null) }
     var planError by remember { mutableStateOf<String?>(null) }
-    var planBusy by remember { mutableStateOf(false) }
-    // Ответ на загрузку, начатую до правки плана, не затирает саму правку.
+    // Сообщение об ошибке — и в открытом листе: снизу экрана его за листом не видно.
+    var planNote by remember { mutableStateOf<String?>(null) }
+    var planWrites by remember { mutableIntStateOf(0) }
+    val planBusy = planWrites > 0
+    // Ответ на загрузку, начатую до правки, саму правку не затирает.
     var planGen by remember { mutableIntStateOf(0) }
+    // Правки дел, которые сейчас уходят на сервер: ответ о плане мог посчитаться до них.
+    val inflight = remember { mutableListOf<Pair<Int, JSONObject>>() }
+    // Правки плана — по очереди; «Отменить» — только у последней.
+    val planLock = remember { kotlinx.coroutines.sync.Mutex() }
+    var planSnack by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
+    var planAt by remember { mutableStateOf(0L) }
     fun planText(e: Exception) = when {
         e is ApiException && e.status == 404 -> "План дня: нужно обновить сервер"
         Outbox.isOffline(e) -> "Нет сети — план можно менять только с сетью"
-        else -> e.message ?: "План не загрузился"
+        else -> e.message?.replaceFirstChar { it.uppercase() } ?: "План не загрузился"
+    }
+    fun showPlan(p: DayPlan) {
+        if (p.date != day) return
+        plan = inflight.fold(p) { a, (id, body) -> a.edited(id, body) }
+        planAt = System.currentTimeMillis()
     }
     suspend fun loadPlan() {
         if (!dayMode) return
@@ -251,7 +275,7 @@ fun NowScreen(resumeTick: Int, snackbar: SnackbarHostState, labels: List<String>
         val gen = planGen
         try {
             val p = api.plan(d)
-            if (d == day && gen == planGen) { plan = p; planError = null }
+            if (gen == planGen) { showPlan(p); if (d == day) planError = null }
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -260,36 +284,54 @@ fun NowScreen(resumeTick: Int, snackbar: SnackbarHostState, labels: List<String>
         }
     }
     fun planAct(name: String, bodies: List<JSONObject>, message: (DayPlan) -> String) {
-        if (planBusy) return
         val d = day
-        val before = plan?.takeIf { it.date == d }
-        planBusy = true
+        planWrites++
+        planNote = null
+        planSnack?.cancel()
         scope.launch {
-            var ok: DayPlan? = null
+            var before: DayPlan? = null
+            var after: DayPlan? = null
+            var failed: Exception? = null
+            planLock.lock()
             try {
-                for (b in bodies) { planGen++; ok = api.planPost(b.put("date", d)); if (d == day) plan = ok }
+                planGen++
+                // Для отмены нужен день, каким он был на сервере сейчас, а не в кэше телефона.
+                before = plan?.takeIf { it.date == d && System.currentTimeMillis() - planAt < 30_000 } ?: api.plan(d)
+                for (b in bodies) { after = api.planPost(b.put("date", d)); showPlan(after) }
                 FocusState.order = emptyList()
                 Usage.log(context, name)
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
-                planBusy = false
-                loadPlan()
-                snackbar.showSnackbar(planText(e))
-                return@launch
+                failed = e
             } finally {
-                planBusy = false
-            }
-            val r = snackbar.showSnackbar(message(ok ?: return@launch), actionLabel = if (before != null) "Отменить" else null, duration = SnackbarDuration.Short)
-            if (r == SnackbarResult.ActionPerformed && before != null) try {
                 planGen++
-                val p = api.planPut(before.snapshot())
-                if (d == day) plan = p
-                Usage.log(context, "$name.undo")
-            } catch (e: kotlinx.coroutines.CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                snackbar.showSnackbar(planText(e))
+                planWrites--
+                planLock.unlock()
+            }
+            failed?.let { planNote = planText(it); loadPlan() }
+            // Началась следующая правка — сообщение и отмена будут у неё.
+            if (planWrites > 0) return@launch
+            val text = failed?.let { planText(it) } ?: message(after ?: return@launch)
+            planSnack?.cancel()
+            planSnack = scope.launch {
+                val undo = before?.snapshot()?.takeIf { failed == null }
+                val r = snackbar.showSnackbar(text, actionLabel = if (undo != null) "Отменить" else null, duration = SnackbarDuration.Short)
+                if (r == SnackbarResult.ActionPerformed && undo != null) scope.launch {
+                    planLock.lock()
+                    try {
+                        planGen++
+                        showPlan(api.planPut(undo))
+                        Usage.log(context, "$name.undo")
+                    } catch (e: kotlinx.coroutines.CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        scope.launch { snackbar.showSnackbar(planText(e)) }
+                    } finally {
+                        planGen++
+                        planLock.unlock()
+                    }
+                }
             }
         }
     }
@@ -298,8 +340,8 @@ fun NowScreen(resumeTick: Int, snackbar: SnackbarHostState, labels: List<String>
 
     // quiet — обновить в фоне, без индикатора (после действия список уже поправлен на месте).
     suspend fun load(quiet: Boolean = false) {
-        loadDay()
-        loadPlan()
+        // Календарь и план — одновременно: план не ждёт календаря.
+        kotlinx.coroutines.coroutineScope { launch { loadPlan() }; loadDay() }
         if (!quiet) loading = true
         val started = System.currentTimeMillis()
         try {
@@ -325,8 +367,16 @@ fun NowScreen(resumeTick: Int, snackbar: SnackbarHostState, labels: List<String>
         scope.launch { load(quiet) }
     }
 
+    // Смотрели «сегодня», и наступил новый день — переходим на него, иначе дела брались бы на вчера.
+    var knownToday by remember { mutableStateOf(java.time.LocalDate.now().toString()) }
+    fun rollDay() {
+        val t = java.time.LocalDate.now().toString()
+        if (t == knownToday) return
+        if (day == knownToday) day = t
+        knownToday = t
+    }
     // Возврат в приложение: сохранённый список уже на экране — обновляем без индикатора.
-    LaunchedEffect(resumeTick) { reload(quiet = data != null) }
+    LaunchedEffect(resumeTick) { rollDay(); reload(quiet = data != null) }
 
     // Действие с делом → сервер; без сети — в очередь и сразу на экран и в виджет.
     // after — сообщение по ответу сервера и свежему списку (null — обычное message).
@@ -334,7 +384,8 @@ fun NowScreen(resumeTick: Int, snackbar: SnackbarHostState, labels: List<String>
         // Сразу на экран и в виджет (правка сохранённого списка, как без сети), сервер — следом.
         // «Это и следующие» / «все повторения» на месте не посчитать — их ждём от сервера.
         plan = plan?.edited(t.id, body)
-        planGen++
+        val sending = t.id to body
+        inflight += sending
         val original = Prefs.cachedNow(context)
         if (original != null && !body.has("scope")) {
             val edited = LocalEdit.apply(original, t.id, body)
@@ -350,6 +401,8 @@ fun NowScreen(resumeTick: Int, snackbar: SnackbarHostState, labels: List<String>
             try {
                 val res = api.patchRaw(t.id, body)
                 patched = true
+                inflight -= sending
+                planGen++
                 if (body.has("steps")) {
                     Outbox.dropSteps(context, t.id)
                     // Шаги с номерами сервера — сразу в кэш: если загрузка списка сорвётся, следующая
@@ -378,10 +431,13 @@ fun NowScreen(resumeTick: Int, snackbar: SnackbarHostState, labels: List<String>
                 }
             } catch (e: kotlinx.coroutines.CancellationException) {
                 // Экран закрыли (другая вкладка) — правка уже ушла или уйдёт; список не откатываем.
+                inflight -= sending
                 settle()
                 throw e
             } catch (e: Exception) {
                 settle()
+                inflight -= sending
+                planGen++
                 if (patched) {
                     // Сервер правку принял, не удалось потом (отмена и т. п.) — только свежий список.
                     reload(quiet = true)
@@ -549,12 +605,12 @@ fun NowScreen(resumeTick: Int, snackbar: SnackbarHostState, labels: List<String>
     )
 
     // Сохранённый день — сразу, свежий — когда придёт.
-    LaunchedEffect(day) { if (dayMode) { cal = api.cachedDay(day); calError = null; plan = api.cachedPlan(day); planError = null; loadDay(); loadPlan() } }
+    LaunchedEffect(day) { if (dayMode) { cal = api.cachedDay(day); calError = null; plan = api.cachedPlan(day); planAt = 0; planError = null; planNote = null; launch { loadPlan() }; loadDay() } }
     if (dayMode) {
         val todayStr = java.time.LocalDate.now().toString()
         // Линия «сейчас» сдвигается раз в минуту и на открытом экране.
         var nowMin by remember { mutableIntStateOf(java.time.LocalTime.now().let { it.hour * 60 + it.minute }) }
-        LaunchedEffect(Unit) { while (true) { kotlinx.coroutines.delay(30_000); nowMin = java.time.LocalTime.now().let { it.hour * 60 + it.minute } } }
+        LaunchedEffect(Unit) { while (true) { kotlinx.coroutines.delay(30_000); rollDay(); nowMin = java.time.LocalTime.now().let { it.hour * 60 + it.minute } } }
         var pickOpen by remember { mutableStateOf(false) }
         var itemKey by remember { mutableStateOf<String?>(null) }
         // Дело из плана — свежее: шаги и отметки те же, что в списке дел.
@@ -570,27 +626,23 @@ fun NowScreen(resumeTick: Int, snackbar: SnackbarHostState, labels: List<String>
         }
         val shownPlan = plan?.takeIf { it.date == day }
         if (FocusState.open) {
-            // Раз в секунду: таймер и «ещё 25 мин». Наступил новый день — план уже за него.
+            // Раз в секунду: отсчёт и «ещё 25 мин». Наступил новый день — план уже за него.
             var now by remember { mutableStateOf(System.currentTimeMillis()) }
             LaunchedEffect(Unit) {
                 while (true) {
                     now = System.currentTimeMillis()
                     java.time.LocalDate.now().toString().let { if (day != it) day = it }
-                    if (FocusState.timerEnd in 1..now) {
-                        FocusState.timerEnd = 0
-                        Usage.log(context, "day.timer_end")
-                        scope.launch { snackbar.showSnackbar("15 минут прошло") }
-                    }
                     kotlinx.coroutines.delay(1000)
                 }
             }
             FocusContent(
                 shownPlan, planError ?: calError, now, FocusState.timerEnd, FocusState.order, FocusState.skippedEvent,
                 FocusActions(
-                    onDay = { FocusState.open = false }, onPick = { pickOpen = true; Usage.log(context, "day.pick") },
+                    onDay = { FocusState.open = false }, onPick = { planNote = null; pickOpen = true; Usage.log(context, "day.pick") },
                     // «Готово» — текущий шаг, а у дела без шагов — само дело.
                     onOk = { i -> FocusState.timerEnd = 0; if (i.step == null && live(i.task).step != null) actions.onDone(live(i.task)) else planDone(i) },
-                    onItemDone = { planDone(it) }, onItem = { itemKey = it.key },
+                    // В строке виден текущий шаг — кружок отмечает его, как на «Сейчас».
+                    onItemDone = { i -> if (!i.done && i.step == null && live(i.task).step != null) actions.onDone(live(i.task)) else planDone(i) }, onItem = { planNote = null; itemKey = it.key },
                     onTimer = { FocusState.timerEnd = if (FocusState.timerEnd > System.currentTimeMillis()) 0 else System.currentTimeMillis() + FOCUS_MS; Usage.log(context, "day.timer", "on" to (FocusState.timerEnd > 0)) },
                     onOther = { shownPlan?.queue(FocusState.order)?.map { it.key }?.let { l -> if (l.isNotEmpty()) FocusState.order = l.drop(1) + l.first() }; FocusState.timerEnd = 0; Usage.log(context, "day.other") },
                     onBreakdown = { t -> open = live(t) to "day"; askAfterOpen = t.id },
@@ -603,10 +655,10 @@ fun NowScreen(resumeTick: Int, snackbar: SnackbarHostState, labels: List<String>
             )
         } else DayContent(
             plan = shownPlan,
-            onPick = { pickOpen = true; Usage.log(context, "day.pick") },
+            onPick = { planNote = null; pickOpen = true; Usage.log(context, "day.pick") },
             onLeft = { shownPlan?.left?.let { l -> planAct("day.plan_left", l.map { planBody(it.task.id, it.step?.id) }) { "Взято на сегодня" } } },
             onFocus = { FocusState.open = true; day = todayStr; Usage.log(context, "day.focus") },
-            onPlanItem = { itemKey = it.key }, onPlanDone = { planDone(it) },
+            onPlanItem = { planNote = null; itemKey = it.key }, onPlanDone = { planDone(it) },
             onPlanMove = { i, m -> planAct("day.plan_move", listOf(planBody(i.task.id, i.step?.id).put("time", planTime(m))), planSaid(i.task.id, i.step?.id)) },
             day = day, today = todayStr,
             tasks = data?.groups?.flatMap { it.items }?.filter { it.due == day }.orEmpty(),
@@ -625,7 +677,7 @@ fun NowScreen(resumeTick: Int, snackbar: SnackbarHostState, labels: List<String>
             Column(Modifier.verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, bottom = 20.dp)) {
                 PickContent(data?.groups?.flatMap { it.items }.orEmpty(), shownPlan, planBusy, { t, s ->
                     planAct("day.plan", listOf(planBody(t.id, s?.id)), planSaid(t.id, s?.id))
-                }, if (shownPlan == null) (planError ?: "Нет сети — план можно менять только с сетью") else null)
+                }, planNote ?: if (shownPlan == null) planError else null)
             }
         }
         val item = itemKey?.let { k -> shownPlan?.items?.find { it.key == k } }
@@ -634,7 +686,7 @@ fun NowScreen(resumeTick: Int, snackbar: SnackbarHostState, labels: List<String>
             Column(Modifier.verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, bottom = 20.dp)) {
                 val said = planSaid(item.task.id, item.step?.id)
                 PlanItemSheet(
-                    item, planBusy,
+                    item, planBusy, error = planNote,
                     onTime = { v -> planAct("day.plan_time", listOf(planBody(item.task.id, item.step?.id).put("time", v ?: JSONObject.NULL)), said) },
                     onLen = { n -> planAct("day.plan_len", listOf(planBody(item.task.id, item.step?.id).put("len", n))) { "${item.title} — ${durText(n)}" } },
                     onRemove = { itemKey = null; planAct("day.plan_remove", listOf(planBody(item.task.id, item.step?.id).put("remove", true))) { "Убрано из дня: ${item.title}" } },
